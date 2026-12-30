@@ -517,16 +517,16 @@ private fun EditorHome() {
     }
 
     Surface(Modifier.fillMaxSize(), color = Color(0xFF101116)) {
-        Column(Modifier.fillMaxSize().padding(12.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("SHABNAM", color = Color(0xFF9B91FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text("Premiere Studio", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    Text("Premiere Studio", fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 }
                 Text("v0.3.0", color = Color.LightGray, fontSize = 12.sp)
             }
             Spacer(Modifier.height(10.dp))
-            Card(Modifier.fillMaxWidth().weight(1f), colors = CardDefaults.cardColors(containerColor = Color(0xFF08090D))) {
+            Card(Modifier.fillMaxWidth().height(220.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF08090D))) {
                 Box(Modifier.fillMaxSize()) {
                     if (player != null) {
                         AndroidView(
