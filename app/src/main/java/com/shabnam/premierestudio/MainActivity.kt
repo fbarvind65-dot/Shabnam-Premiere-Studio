@@ -299,6 +299,9 @@ private fun EditorHome() {
     }
 
     fun saveExportToGallery(file: File): String {
+        if (!file.exists() || file.length() <= 0L) {
+            throw IllegalStateException("Export file missing or empty")
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
                 put(MediaStore.Video.Media.DISPLAY_NAME, file.name)
@@ -443,6 +446,9 @@ private fun EditorHome() {
                 override fun onCompleted(composition: androidx.media3.transformer.Composition, exportResult: ExportResult) {
                     exporting = false
                     try {
+                        if (!output.exists() || output.length() <= 0L) {
+                            throw IllegalStateException("Transformer completed without a valid MP4 file")
+                        }
                         saveExportToGallery(output)
                         exportMessage = "Saved to Gallery / Movies / Shabnam Premiere Studio: " + output.name
                         Toast.makeText(context, "Video Gallery mein save ho gaya", Toast.LENGTH_LONG).show()
@@ -457,11 +463,19 @@ private fun EditorHome() {
                     exportException: ExportException
                 ) {
                     exporting = false
+                    output.delete()
                     exportMessage = "Export failed: " + (exportException.message ?: "Unknown error")
                     Toast.makeText(context, "Export failed", Toast.LENGTH_LONG).show()
                 }
             }).build()
-        transformer.start(composition, output.absolutePath)
+        try {
+            transformer.start(composition, output.absolutePath)
+        } catch (error: Exception) {
+            exporting = false
+            output.delete()
+            exportMessage = "Export could not start: " + (error.message ?: "Unknown error")
+            Toast.makeText(context, "Export start nahi hua", Toast.LENGTH_LONG).show()
+        }
     }
 
     Surface(Modifier.fillMaxSize(), color = Color(0xFF101116)) {
