@@ -29,7 +29,7 @@ This is an actively developed editor, not yet a complete Premiere-class replacem
 
 ## AI model
 
-The Android Actions build downloads a pinned 3.55 MB Real-ESRGAN LiteRT model, verifies its SHA-256 checksum, and bundles it into the APK. The current integration uses the LiteRT CPU runtime for compatibility and runs on-device. The first integration validates still-image inference before connecting the same frame engine to the video decoder/encoder pipeline; video-frame enhancement is not yet implemented. See `THIRD_PARTY_NOTICES.md` for licensing and provenance.
+The Android Actions build downloads a pinned 3.55 MB Real-ESRGAN TensorFlow Lite model, verifies its SHA-256 checksum, and bundles it into the APK. The current integration uses the stable TensorFlow Lite CPU interpreter and runs on-device. The first integration validates still-image inference before connecting the same frame engine to the video decoder/encoder pipeline; video-frame enhancement is not yet implemented. See `THIRD_PARTY_NOTICES.md` for licensing and provenance.
 
 ## Build
 
