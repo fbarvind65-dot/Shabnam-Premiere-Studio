@@ -48,15 +48,16 @@ class AiVideoEnhancer(private val context: Context) {
             val frameIntervalUs = 1_000_000L / fps
             val frameCount = max(1L, (durationUs * fps + 999_999L) / 1_000_000L)
 
-            firstFrame = retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST)
+            val initialFrame = retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST)
                 ?: error("Could not decode first video frame")
-            val width = firstFrame.width and -2
-            val height = firstFrame.height and -2
+            firstFrame = initialFrame
+            val width = initialFrame.width and -2
+            val height = initialFrame.height and -2
             require(width >= 2 && height >= 2) { "Unsupported video dimensions" }
 
             upscaler = RealEsrganUpscaler(context)
-            val scaledFirst = prepareAiFrame(firstFrame, width, height, upscaler!!)
-            firstFrame.recycle()
+            val scaledFirst = prepareAiFrame(initialFrame, width, height, upscaler!!)
+            initialFrame.recycle()
             firstFrame = null
 
             val encoderInfo = findEncoder()
@@ -67,12 +68,15 @@ class AiVideoEnhancer(private val context: Context) {
                 setInteger(MediaFormat.KEY_FRAME_RATE, fps)
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
             }
-            encoder = MediaCodec.createByCodecName(encoderInfo.first)
-            encoder.configure(outputFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            encoder.start()
+            val activeEncoder = MediaCodec.createByCodecName(encoderInfo.first)
+            encoder = activeEncoder
+            activeEncoder.configure(outputFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            activeEncoder.start()
 
-            outputFile = File(context.cacheDir, "shabnam_ai_video_${System.currentTimeMillis()}.mp4")
-            muxer = MediaMuxer(outputFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            val output = File(context.cacheDir, "shabnam_ai_video_${System.currentTimeMillis()}.mp4")
+            outputFile = output
+            val activeMuxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            muxer = activeMuxer
             val audioTrack = (0 until extractor.trackCount).firstOrNull {
                 it != videoTrack && extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
             }
@@ -88,12 +92,12 @@ class AiVideoEnhancer(private val context: Context) {
 
             while (!outputEnded) {
                 if (!inputEnded) {
-                    val inputIndex = encoder.dequeueInputBuffer(10_000)
+                    val inputIndex = activeEncoder.dequeueInputBuffer(10_000)
                     if (inputIndex >= 0) {
-                        val inputBuffer = encoder.getInputBuffer(inputIndex)
+                        val inputBuffer = activeEncoder.getInputBuffer(inputIndex)
                             ?: error("Encoder input buffer unavailable")
                         if (frameIndex >= frameCount) {
-                            encoder.queueInputBuffer(
+                            activeEncoder.queueInputBuffer(
                                 inputIndex, 0, 0, frameIndex * frameIntervalUs,
                                 MediaCodec.BUFFER_FLAG_END_OF_STREAM
                             )
@@ -124,29 +128,29 @@ class AiVideoEnhancer(private val context: Context) {
                 }
 
                 while (true) {
-                    val outputIndex = encoder.dequeueOutputBuffer(bufferInfo, 10_000)
+                    val outputIndex = activeEncoder.dequeueOutputBuffer(bufferInfo, 10_000)
                     when {
                         outputIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> break
                         outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                             check(!muxerStarted) { "Encoder output format changed twice" }
-                            muxerVideoTrack = muxer.addTrack(encoder.outputFormat)
+                            muxerVideoTrack = activeMuxer.addTrack(activeEncoder.outputFormat)
                             if (audioTrack != null) muxerAudioTrack = muxer.addTrack(extractor.getTrackFormat(audioTrack))
-                            muxer.start()
+                            activeMuxer.start()
                             muxerStarted = true
                         }
                         outputIndex >= 0 -> {
-                            val encoded = encoder.getOutputBuffer(outputIndex)
+                            val encoded = activeEncoder.getOutputBuffer(outputIndex)
                                 ?: error("Encoder output buffer unavailable")
                             if (bufferInfo.size > 0) {
                                 check(muxerStarted) { "Muxer has not started" }
                                 encoded.position(bufferInfo.offset)
                                 encoded.limit(bufferInfo.offset + bufferInfo.size)
-                                muxer.writeSampleData(muxerVideoTrack, encoded, bufferInfo)
+                                activeMuxer.writeSampleData(muxerVideoTrack, encoded, bufferInfo)
                             }
                             if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
                                 outputEnded = true
                             }
-                            encoder.releaseOutputBuffer(outputIndex, false)
+                            activeEncoder.releaseOutputBuffer(outputIndex, false)
                         }
                     }
                 }
@@ -172,7 +176,7 @@ class AiVideoEnhancer(private val context: Context) {
                 }
             }
             onProgress(1f)
-            return outputFile
+            return output
         } catch (error: Throwable) {
             outputFile?.delete()
             throw error
