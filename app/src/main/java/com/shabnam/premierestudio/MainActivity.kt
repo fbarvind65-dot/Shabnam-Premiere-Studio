@@ -530,24 +530,23 @@ private fun EditorHome() {
             }
             Spacer(Modifier.height(10.dp))
             if (videoUris.isEmpty()) {
-                Spacer(Modifier.height(34.dp))
-                Card(Modifier.fillMaxWidth().height(190.dp).clickable { picker.launch(arrayOf("video/*")) }, colors = CardDefaults.cardColors(containerColor = Color(0xFF2877D7)), shape = RoundedCornerShape(18.dp)) {
-                    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Icon(Icons.Default.Add, null, tint = Color.White, modifier = Modifier.size(42.dp))
-                        Text("New Video", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Tap to import video", color = Color(0xFFDCEBFF), fontSize = 13.sp)
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Edit Photo", "Collage", "AutoCut").forEach { item ->
-                        Card(Modifier.weight(1f).height(100.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF292B32))) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(item, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp) }
+                Spacer(Modifier.height(28.dp))
+                Text("PROJECT", color = Color(0xFF9B91FF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("Start a professional editing session", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(16.dp))
+                Card(Modifier.fillMaxWidth().height(116.dp).clickable { picker.launch(arrayOf("video/*", "audio/*", "image/*")) }, colors = CardDefaults.cardColors(containerColor = Color(0xFF252833)), shape = RoundedCornerShape(10.dp)) {
+                    Row(Modifier.fillMaxSize().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Add, null, tint = Color(0xFF9B91FF), modifier = Modifier.size(36.dp))
+                        Spacer(Modifier.width(14.dp))
+                        Column {
+                            Text("New Project", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Import footage, audio and graphics", color = Color.LightGray, fontSize = 12.sp)
                         }
                     }
                 }
-                Spacer(Modifier.height(20.dp))
-                Text("Create • Import a video to start editing", color = Color.Gray, fontSize = 12.sp)
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(onClick = { openProjectLauncher.launch(arrayOf("application/json", "text/json")) }, modifier = Modifier.fillMaxWidth()) { Text("Open Existing Project") }
+                Text("Project panel  •  Sequence timeline  •  Effects and export workspace", color = Color.Gray, fontSize = 11.sp)
             } else {
             Card(Modifier.fillMaxWidth().height(250.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF08090D))) {
                 Box(Modifier.fillMaxSize()) {
@@ -627,13 +626,17 @@ private fun EditorHome() {
                     }
                 }
             }
-            listOf("A1  •  Tap to add music", "T1  •  Tap to add subtitle", "I1  •  Tap to add overlay").forEachIndexed { index, label ->
+            listOf("V2" to "Add upper video layer", "A1" to "Add audio track", "A2" to "Add secondary audio", "G1" to "Add graphic layer").forEach { (track, hint) ->
                 Row(Modifier.fillMaxWidth().height(36.dp).padding(vertical = 2.dp).background(Color(0xFF20232B), RoundedCornerShape(5.dp)).clickable {
-                    when (index) { 0 -> picker.launch(arrayOf("audio/*")); 1 -> showAdvancedControls = true; else -> picker.launch(arrayOf("image/*")) }
-                }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) { Text(label, color = Color.LightGray, fontSize = 11.sp) }
+                    when (track) { "A1", "A2" -> picker.launch(arrayOf("audio/*")); "V2" -> picker.launch(arrayOf("video/*")); else -> picker.launch(arrayOf("image/*")) }
+                }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(track, color = Color(0xFF9B91FF), fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.width(28.dp))
+                    Text(hint, color = Color.LightGray, fontSize = 11.sp)
+                }
             }
+            Text("EDITING TOOLS", color = Color(0xFFB8B9C5), fontSize = 10.sp, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                listOf("Filter", "Trim", "FX", "Split", "Text", "Audio", "AI Edit", "More").forEach { tool ->
+                listOf("Selection", "Track Select", "Ripple Edit", "Razor", "Slip", "Slide", "Pen", "Hand", "Type").forEach { tool ->
                     FilterChip(selected = activeTool == tool, onClick = { activeTool = tool; showAdvancedControls = true }, label = { Text(tool, fontSize = 10.sp) })
                 }
             }
