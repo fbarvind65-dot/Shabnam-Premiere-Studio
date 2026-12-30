@@ -68,6 +68,7 @@ private fun EditorHome() {
     var trimStart by remember { mutableLongStateOf(0L) }
     var trimEnd by remember { mutableLongStateOf(0L) }
     var exporting by remember { mutableStateOf(false) }
+    var lastDeletedVideo by remember { mutableStateOf<Pair<Int, Uri>?>(null) }
     var exportMessage by remember { mutableStateOf("Select a video clip to edit") }
 
     val picker = rememberLauncherForActivityResult(
@@ -276,15 +277,32 @@ private fun EditorHome() {
                 ) { Icon(Icons.Default.KeyboardArrowDown, null); Text("Move") }
                 OutlinedButton(
                     onClick = {
-                        selectedVideo?.let { videoUris.remove(it) }
-                        selectedVideo = videoUris.firstOrNull()
+                        selectedVideo?.let { clip ->
+                            val index = videoUris.indexOf(clip)
+                            if (index >= 0) {
+                                lastDeletedVideo = index to clip
+                                videoUris.removeAt(index)
+                                selectedVideo = videoUris.firstOrNull()
+                            }
+                        }
                     }, enabled = selectedVideo != null, modifier = Modifier.weight(1f)
                 ) { Icon(Icons.Default.Delete, null); Text("Delete") }
             }
+            OutlinedButton(
+                onClick = {
+                    lastDeletedVideo?.let { (index, clip) ->
+                        videoUris.add(index.coerceIn(0, videoUris.size), clip)
+                        selectedVideo = clip
+                        lastDeletedVideo = null
+                    }
+                },
+                enabled = lastDeletedVideo != null,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Undo last deleted clip") }
             Text("TRIM SELECTED VIDEO", color = Color(0xFFB8B9C5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Text("Start: ${trimStart / 1000}s  •  End: ${trimEnd / 1000}s  •  Duration: ${durationMs / 1000}s", color = Color.LightGray, fontSize = 11.sp)
             Text("Trim start", color = Color.Gray, fontSize = 10.sp)
-            Slider(value = if (durationMs > 0) trimStart.toFloat() else 0f, onValueChange = { trimStart = it.toLong().coerceAtMost(trimEnd - 1) }, valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(), enabled = durationMs > 1L)
+            Slider(value = if (durationMs > 0) trimStart.toFloat() else 0f, onValueChange = { trimStart = it.toLong().coerceAtMost((trimEnd - 1).coerceAtLeast(0L)) }, valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(), enabled = durationMs > 1L)
             Text("Trim end", color = Color.Gray, fontSize = 10.sp)
             Slider(value = if (durationMs > 0) trimEnd.toFloat() else 0f, onValueChange = { trimEnd = it.toLong().coerceAtLeast(trimStart + 1).coerceAtMost(durationMs) }, valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(), enabled = durationMs > 1L)
             Button(onClick = { exportTrim() }, enabled = selectedVideo != null && durationMs > 1L && !exporting, modifier = Modifier.fillMaxWidth()) {
