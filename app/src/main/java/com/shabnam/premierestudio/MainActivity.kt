@@ -112,6 +112,23 @@ private fun EditorHome() {
             }
         }
     }
+    val audioPlayer = remember(audioUris.firstOrNull()) {
+        audioUris.firstOrNull()?.let { uri ->
+            ExoPlayer.Builder(context).build().apply {
+                setMediaItem(MediaItem.fromUri(uri))
+                prepare()
+                playWhenReady = false
+            }
+        }
+    }
+    var audioPreviewPlaying by remember { mutableStateOf(false) }
+    DisposableEffect(audioPlayer) {
+        onDispose {
+            audioPlayer?.release()
+            audioPreviewPlaying = false
+        }
+    }
+
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
@@ -359,7 +376,23 @@ private fun EditorHome() {
                     color = Color(0xFF55D6C2), fontSize = 11.sp, modifier = Modifier.weight(1f)
                 )
                 if (audioUris.isNotEmpty()) {
-                    TextButton(onClick = { audioUris.removeAt(0) }) { Text("Remove", fontSize = 10.sp) }
+                    TextButton(onClick = {
+                        audioPlayer?.pause()
+                        audioPreviewPlaying = false
+                        audioUris.removeAt(0)
+                    }) { Text("Remove", fontSize = 10.sp) }
+                    TextButton(onClick = {
+                        audioPlayer?.let { preview ->
+                            if (preview.isPlaying) {
+                                preview.pause()
+                                audioPreviewPlaying = false
+                            } else {
+                                preview.seekTo(0)
+                                preview.play()
+                                audioPreviewPlaying = true
+                            }
+                        }
+                    }) { Text(if (audioPreviewPlaying) "Pause" else "Preview", fontSize = 10.sp) }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
