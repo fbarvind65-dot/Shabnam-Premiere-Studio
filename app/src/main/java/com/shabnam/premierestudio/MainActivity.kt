@@ -45,6 +45,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.Presentation
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Composition
@@ -89,6 +90,7 @@ private fun EditorHome() {
     var trimStart by remember { mutableLongStateOf(0L) }
     var trimEnd by remember { mutableLongStateOf(0L) }
     var exporting by remember { mutableStateOf(false) }
+    var exportHeight by remember { mutableIntStateOf(1080) }
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
     var previewResizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     var previewVolume by remember { mutableFloatStateOf(1f) }
@@ -159,6 +161,7 @@ private fun EditorHome() {
                     put("stickerPositionIndex", stickerPositionIndex)
                     put("trimStart", trimStart)
                     put("trimEnd", trimEnd)
+                    put("exportHeight", exportHeight)
                     put("playbackSpeed", playbackSpeed.toDouble())
                     put("previewResizeMode", previewResizeMode)
                     put("previewVolume", previewVolume.toDouble())
@@ -212,6 +215,7 @@ private fun EditorHome() {
                 stickerPositionIndex = project.optInt("stickerPositionIndex", 8).coerceIn(0, 8)
                 trimStart = project.optLong("trimStart", 0L).coerceAtLeast(0L)
                 trimEnd = project.optLong("trimEnd", 0L).coerceAtLeast(0L)
+                exportHeight = project.optInt("exportHeight", 1080).takeIf { it in listOf(480, 720, 1080) } ?: 1080
                 playbackSpeed = project.optDouble("playbackSpeed", 1.0).toFloat().coerceIn(0.5f, 2f)
                 previewResizeMode = project.optInt("previewResizeMode", AspectRatioFrameLayout.RESIZE_MODE_FIT)
                     .takeIf { it in listOf(AspectRatioFrameLayout.RESIZE_MODE_FIT, AspectRatioFrameLayout.RESIZE_MODE_ZOOM, AspectRatioFrameLayout.RESIZE_MODE_FILL) }
@@ -397,9 +401,10 @@ private fun EditorHome() {
                 Toast.makeText(context, "Image overlay load nahi hua", Toast.LENGTH_SHORT).show()
             }
         }
-        if (bitmapOverlays.isNotEmpty()) {
-            editedBuilder.setEffects(Effects(emptyList(), listOf(OverlayEffect(bitmapOverlays))))
-        }
+        val exportVideoEffects = mutableListOf<androidx.media3.common.Effect>()
+        if (bitmapOverlays.isNotEmpty()) exportVideoEffects.add(OverlayEffect(bitmapOverlays))
+        exportVideoEffects.add(Presentation.createForHeight(exportHeight))
+        editedBuilder.setEffects(Effects(emptyList(), exportVideoEffects))
         val edited = editedBuilder.build()
         val audioToMix = selectedAudio
         // Export every video clip in timeline order. Only the selected clip uses the trim range.
@@ -408,7 +413,9 @@ private fun EditorHome() {
             val timelineItem = if (clipUri == uri) {
                 edited
             } else {
-                EditedMediaItem.Builder(MediaItem.fromUri(clipUri)).build()
+                EditedMediaItem.Builder(MediaItem.fromUri(clipUri))
+                    .setEffects(Effects(emptyList(), listOf(Presentation.createForHeight(exportHeight))))
+                    .build()
             }
             videoSequenceBuilder.addItem(timelineItem)
         }
@@ -782,6 +789,13 @@ private fun EditorHome() {
                 enabled = lastDeletedVideo != null,
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Undo last deleted clip") }
+            Text("EXPORT QUALITY", color = Color(0xFFB8B9C5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(480, 720, 1080).forEach { height ->
+                    FilterChip(selected = exportHeight == height, onClick = { exportHeight = height }, label = { Text("${height}p") }, modifier = Modifier.weight(1f))
+                }
+            }
+            Text("Selected resolution: ${exportHeight}p • Aspect ratio preserved", color = Color.Gray, fontSize = 10.sp)
             Text("TRIM SELECTED VIDEO", color = Color(0xFFB8B9C5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Text("Start: ${trimStart / 1000}s  •  End: ${trimEnd / 1000}s  •  Duration: ${durationMs / 1000}s", color = Color.LightGray, fontSize = 11.sp)
             Text("Trim start", color = Color.Gray, fontSize = 10.sp)
