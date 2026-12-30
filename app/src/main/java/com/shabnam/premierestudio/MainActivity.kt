@@ -450,7 +450,10 @@ private fun EditorHome() {
         val videoSequence = videoSequenceBuilder.build()
         val sequences = mutableListOf(videoSequence)
         if (audioToMix != null) {
-            val audioEdited = EditedMediaItem.Builder(MediaItem.fromUri(audioToMix)).build()
+            val audioGain = Pcm16GainAudioProcessor(backgroundAudioVolume)
+            val audioEdited = EditedMediaItem.Builder(MediaItem.fromUri(audioToMix))
+                .setEffects(Effects(listOf(audioGain), emptyList()))
+                .build()
             val audioSequence = EditedMediaItemSequence.Builder()
                 .addItem(audioEdited)
                 .setIsLooping(true)
