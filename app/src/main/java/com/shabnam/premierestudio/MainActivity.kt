@@ -69,6 +69,8 @@ private fun EditorHome() {
     var trimEnd by remember { mutableLongStateOf(0L) }
     var exporting by remember { mutableStateOf(false) }
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
+    var previewVolume by remember { mutableFloatStateOf(1f) }
+    var previewMuted by remember { mutableStateOf(false) }
     var lastDeletedVideo by remember { mutableStateOf<Pair<Int, Uri>?>(null) }
     var exportMessage by remember { mutableStateOf("Select a video clip to edit") }
 
@@ -244,6 +246,29 @@ private fun EditorHome() {
                         modifier = Modifier.weight(1f)
                     )
                 }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Preview audio", color = Color.LightGray, fontSize = 11.sp)
+                TextButton(onClick = {
+                    previewMuted = !previewMuted
+                    player?.volume = if (previewMuted) 0f else previewVolume
+                }, enabled = player != null) {
+                    Text(if (previewMuted) "Unmute" else "Mute", fontSize = 11.sp)
+                }
+                Slider(
+                    value = previewVolume,
+                    onValueChange = {
+                        previewVolume = it
+                        if (!previewMuted) player?.volume = it
+                    },
+                    valueRange = 0f..1f,
+                    enabled = player != null,
+                    modifier = Modifier.weight(1f)
+                )
             }
             Spacer(Modifier.height(8.dp))
             Text("TIMELINE • Tap a clip to select", color = Color(0xFFB8B9C5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
