@@ -1,21 +1,29 @@
 # Shabnam Premiere Studio
 
-A free-first, offline-first Android video editor. This is an independent project and is not affiliated with Adobe.
+A free-first, offline-first native Android video editor built with Kotlin, Jetpack Compose and AndroidX Media3. It is an independent project and is not affiliated with Adobe.
 
-## Current milestone
-- Native Android foundation using Kotlin and Jetpack Compose.
-- Local media picker; selected media stays on the device.
-- Editing workspace scaffold with preview area and separate video, audio and title timeline lanes.
-- No paid API, cloud account, or subscription required.
+## Implemented
 
-## Roadmap
-1. Project model, media import, timeline clips, trim/split and undo/redo.
-2. Preview playback and timeline synchronization with AndroidX Media3.
-3. Multi-track audio/video composition and transitions.
-4. Color adjustments, keyframes, masks and chroma key.
-5. Export pipeline, presets and device-capability checks.
+- Import multiple local video, audio and image files using Android's document picker.
+- Video preview with play/pause, playback speed, mute/volume, fit/zoom/stretch and seekable playhead.
+- Multi-video timeline list with clip selection, ordering, deletion and undo for the last deleted clip.
+- Trim the selected clip and export the timeline's video clips in order.
+- Add background audio, preview it, control preview volume and loop it in export.
+- Add an image sticker with size and nine-position placement controls.
+- Add title text with color, size, bold/normal/italic style, opacity, background and nine-position placement.
+- Save and reopen editable project files (.json) with media references and editing settings.
+- Export MP4 files locally to Movies/Shabnam Premiere Studio.
+- GitHub Actions builds a debug APK and uploads it as an artifact.
 
-A Premiere-class editor is a substantial engineering project. Features will be added and tested in stages; this initial commit is a foundation, not a claim that all advanced features are already implemented.
+## Important current limitations
+
+This is an actively developed editor, not yet a complete Premiere-class replacement.
+- Trim controls currently apply to the selected video item; the remaining video items are exported as full clips.
+- Timeline lanes are a lightweight editing list; precise multi-track clip dragging and per-clip audio synchronization are not implemented yet.
+- Transitions, split-at-playhead, full undo/redo history, color grading, keyframes, masks, chroma key, captions, proxy media and export quality/resolution presets remain planned.
+- Project files store references to media selected on the device. Keep the original media files available and do not revoke their Android document permissions.
+- Debug APK artifacts are for testing; a signed release build and device-level QA are still required before public distribution.
 
 ## Build
-The GitHub Actions workflow builds a debug APK and uploads it as an artifact when the workflow runs.
+
+Open the repository in Android Studio or run the GitHub Actions workflow Android Debug APK. Download its Shabnam-Premiere-Studio-debug artifact to obtain the debug APK.
