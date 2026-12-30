@@ -28,6 +28,12 @@ jobs:
           packages: platform-tools
       - name: Install Android SDK components
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Download and verify offline AI model
+        run: |
+          mkdir -p app/src/main/assets
+          curl --fail --location --retry 3 --output app/src/main/assets/realesr_general_x4v3.tflite \\
+            https://huggingface.co/litert-community/real-esrgan-x4v3-litert/resolve/0a6fc35ba3e34e80b53f43089c1d2b612d33bea9/realesr_general_x4v3.tflite
+          echo "6d597b46d812ada42bdde641ec6e78c0ef0b78ff5a825fcfd74b9a1b3bcbe9a4  app/src/main/assets/realesr_general_x4v3.tflite" | sha256sum --check
       - name: Build debug APK
         run: gradle assembleDebug
       - name: Upload APK
