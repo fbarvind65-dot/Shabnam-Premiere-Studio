@@ -55,6 +55,8 @@ import androidx.media3.transformer.Transformer
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.AspectRatioFrameLayout
 import java.io.File
+import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -128,6 +130,87 @@ private fun EditorHome() {
                     imageUris.add(uri)
                     if (selectedImage == null) selectedImage = uri
                 }
+            }
+        }
+    }
+
+    val saveProjectLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { projectUri ->
+        projectUri?.let { target ->
+            try {
+                val project = JSONObject().apply {
+                    put("format", "shabnam-premiere-project")
+                    put("version", 1)
+                    put("videos", JSONArray().apply { videoUris.forEach { put(it.toString()) } })
+                    put("audios", JSONArray().apply { audioUris.forEach { put(it.toString()) } })
+                    put("images", JSONArray().apply { imageUris.forEach { put(it.toString()) } })
+                    put("selectedVideo", selectedVideo?.toString() ?: JSONObject.NULL)
+                    put("selectedAudio", selectedAudio?.toString() ?: JSONObject.NULL)
+                    put("selectedImage", selectedImage?.toString() ?: JSONObject.NULL)
+                    put("titleText", titleText)
+                    put("titleSizeSp", titleSizeSp.toDouble())
+                    put("titleColorIndex", titleColorIndex)
+                    put("titleBackgroundEnabled", titleBackgroundEnabled)
+                    put("titleStyleIndex", titleStyleIndex)
+                    put("titleOpacity", titleOpacity.toDouble())
+                    put("titlePositionIndex", titlePositionIndex)
+                    put("stickerSizeDp", stickerSizeDp.toDouble())
+                    put("stickerPositionIndex", stickerPositionIndex)
+                    put("trimStart", trimStart)
+                    put("trimEnd", trimEnd)
+                }
+                context.contentResolver.openOutputStream(target)?.bufferedWriter()?.use { it.write(project.toString(2)) }
+                    ?: throw IllegalStateException("Project file save nahi hua")
+                Toast.makeText(context, "Project save ho gaya", Toast.LENGTH_LONG).show()
+            } catch (error: Exception) {
+                Toast.makeText(context, "Project save failed: ${error.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    val openProjectLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { projectUri ->
+        projectUri?.let { source ->
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    source, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+                val raw = context.contentResolver.openInputStream(source)?.bufferedReader()?.use { it.readText() }
+                    ?: throw IllegalStateException("Project file read nahi hua")
+                val project = JSONObject(raw)
+                require(project.optString("format") == "shabnam-premiere-project") { "Invalid Shabnam project" }
+                fun readUris(key: String): List<Uri> {
+                    val array = project.optJSONArray(key) ?: JSONArray()
+                    return (0 until array.length()).mapNotNull { index ->
+                        runCatching { Uri.parse(array.getString(index)) }.getOrNull()
+                    }
+                }
+                videoUris.clear(); videoUris.addAll(readUris("videos"))
+                audioUris.clear(); audioUris.addAll(readUris("audios"))
+                imageUris.clear(); imageUris.addAll(readUris("images"))
+                selectedVideo = project.optString("selectedVideo").takeIf { it.isNotBlank() && it != "null" }?.let(Uri::parse)
+                    ?.takeIf { it in videoUris } ?: videoUris.firstOrNull()
+                selectedAudio = project.optString("selectedAudio").takeIf { it.isNotBlank() && it != "null" }?.let(Uri::parse)
+                    ?.takeIf { it in audioUris } ?: audioUris.firstOrNull()
+                selectedImage = project.optString("selectedImage").takeIf { it.isNotBlank() && it != "null" }?.let(Uri::parse)
+                    ?.takeIf { it in imageUris }
+                titleText = project.optString("titleText", "")
+                titleSizeSp = project.optDouble("titleSizeSp", 32.0).toFloat().coerceIn(18f, 56f)
+                titleColorIndex = project.optInt("titleColorIndex", 0).coerceIn(0, 4)
+                titleBackgroundEnabled = project.optBoolean("titleBackgroundEnabled", true)
+                titleStyleIndex = project.optInt("titleStyleIndex", 0).coerceIn(0, 2)
+                titleOpacity = project.optDouble("titleOpacity", 1.0).toFloat().coerceIn(0.2f, 1f)
+                titlePositionIndex = project.optInt("titlePositionIndex", 7).coerceIn(0, 8)
+                stickerSizeDp = project.optDouble("stickerSizeDp", 88.0).toFloat().coerceIn(48f, 180f)
+                stickerPositionIndex = project.optInt("stickerPositionIndex", 8).coerceIn(0, 8)
+                trimStart = project.optLong("trimStart", 0L).coerceAtLeast(0L)
+                trimEnd = project.optLong("trimEnd", 0L).coerceAtLeast(0L)
+                durationMs = 0L
+                positionMs = 0L
+                Toast.makeText(context, "Project open ho gaya", Toast.LENGTH_LONG).show()
+            } catch (error: Exception) {
+                Toast.makeText(context, "Project open failed: ${error.message}", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -416,6 +499,10 @@ private fun EditorHome() {
                 enabled = player != null && durationMs > 0L
             )
             Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { saveProjectLauncher.launch("Shabnam_Project.json") }, modifier = Modifier.weight(1f)) { Text("Save Project") }
+                OutlinedButton(onClick = { openProjectLauncher.launch(arrayOf("application/json", "text/json")) }, modifier = Modifier.weight(1f)) { Text("Open Project") }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(onClick = { picker.launch(arrayOf("video/*", "audio/*", "image/*")) }, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.Add, null); Text(" Import")
