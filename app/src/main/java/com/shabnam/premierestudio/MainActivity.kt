@@ -277,14 +277,21 @@ private fun EditorHome() {
         }
     }
 
-    LaunchedEffect(player) {
+    LaunchedEffect(player, playbackSpeed, previewVolume, previewMuted) {
         val activePlayer = player ?: return@LaunchedEffect
+        activePlayer.setPlaybackSpeed(playbackSpeed)
+        activePlayer.volume = if (previewMuted) 0f else previewVolume
         while (true) {
             if (activePlayer.isPlaying) {
                 positionMs = activePlayer.currentPosition.coerceAtLeast(0L)
             }
             kotlinx.coroutines.delay(200)
         }
+    }
+
+    LaunchedEffect(audioPlayer, audioPreviewLooping, backgroundAudioVolume) {
+        audioPlayer?.repeatMode = if (audioPreviewLooping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        audioPlayer?.volume = backgroundAudioVolume
     }
 
     fun saveExportToGallery(file: File): String {
