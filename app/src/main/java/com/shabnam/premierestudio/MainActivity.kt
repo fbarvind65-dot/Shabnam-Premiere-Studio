@@ -159,6 +159,12 @@ private fun EditorHome() {
                     put("stickerPositionIndex", stickerPositionIndex)
                     put("trimStart", trimStart)
                     put("trimEnd", trimEnd)
+                    put("playbackSpeed", playbackSpeed.toDouble())
+                    put("previewResizeMode", previewResizeMode)
+                    put("previewVolume", previewVolume.toDouble())
+                    put("previewMuted", previewMuted)
+                    put("backgroundAudioVolume", backgroundAudioVolume.toDouble())
+                    put("audioPreviewLooping", audioPreviewLooping)
                 }
                 context.contentResolver.openOutputStream(target)?.bufferedWriter()?.use { it.write(project.toString(2)) }
                     ?: throw IllegalStateException("Project file save nahi hua")
@@ -206,6 +212,14 @@ private fun EditorHome() {
                 stickerPositionIndex = project.optInt("stickerPositionIndex", 8).coerceIn(0, 8)
                 trimStart = project.optLong("trimStart", 0L).coerceAtLeast(0L)
                 trimEnd = project.optLong("trimEnd", 0L).coerceAtLeast(0L)
+                playbackSpeed = project.optDouble("playbackSpeed", 1.0).toFloat().coerceIn(0.5f, 2f)
+                previewResizeMode = project.optInt("previewResizeMode", AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                    .takeIf { it in listOf(AspectRatioFrameLayout.RESIZE_MODE_FIT, AspectRatioFrameLayout.RESIZE_MODE_ZOOM, AspectRatioFrameLayout.RESIZE_MODE_FILL) }
+                    ?: AspectRatioFrameLayout.RESIZE_MODE_FIT
+                previewVolume = project.optDouble("previewVolume", 1.0).toFloat().coerceIn(0f, 1f)
+                previewMuted = project.optBoolean("previewMuted", false)
+                backgroundAudioVolume = project.optDouble("backgroundAudioVolume", 0.7).toFloat().coerceIn(0f, 1f)
+                audioPreviewLooping = project.optBoolean("audioPreviewLooping", true)
                 durationMs = 0L
                 positionMs = 0L
                 Toast.makeText(context, "Project open ho gaya", Toast.LENGTH_LONG).show()
