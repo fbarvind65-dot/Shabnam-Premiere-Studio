@@ -100,7 +100,10 @@ private fun EditorHome() {
     var qualityEnhanceEnabled by remember { mutableStateOf(false) }
     var qualityEnhanceStrength by remember { mutableFloatStateOf(0.5f) }
     var aiUpscaleBusy by remember { mutableStateOf(false) }
-    var aiUpscaleStatus by remember { mutableStateOf("AI model is bundled for offline 4x image testing") }
+    var aiUpscaleStatus by remember { mutableStateOf("Offline Real-ESRGAN image model ready") }
+    var aiVideoBusy by remember { mutableStateOf(false) }
+    var aiVideoProgress by remember { mutableFloatStateOf(0f) }
+    var aiVideoStatus by remember { mutableStateOf("Select a video to run offline AI frame enhancement") }
     val editorScope = rememberCoroutineScope()
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
     var previewResizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
@@ -862,6 +865,43 @@ private fun EditorHome() {
                     Text(if (aiUpscaleBusy) "AI 4x processing..." else "AI 4x Upscale Selected Image")
                 }
                 Text(aiUpscaleStatus, color = Color.Gray, fontSize = 10.sp)
+                Button(
+                    onClick = {
+                        val sourceUri = selectedVideo
+                        if (sourceUri != null && !aiVideoBusy && !exporting) {
+                            aiVideoBusy = true
+                            aiVideoProgress = 0f
+                            aiVideoStatus = "Starting offline AI video frame processing..."
+                            editorScope.launch {
+                                var resultFile: File? = null
+                                try {
+                                    resultFile = withContext(Dispatchers.IO) {
+                                        AiVideoEnhancer(context).enhance(sourceUri) { progress ->
+                                            editorScope.launch { aiVideoProgress = progress }
+                                        }
+                                    }
+                                    withContext(Dispatchers.IO) { saveExportToGallery(resultFile!!) }
+                                    aiVideoStatus = "AI video saved to Movies/Shabnam Premiere Studio"
+                                    Toast.makeText(context, "AI enhanced video saved", Toast.LENGTH_LONG).show()
+                                } catch (error: Exception) {
+                                    aiVideoStatus = "AI video failed: " + (error.message ?: "unknown error")
+                                } finally {
+                                    resultFile?.delete()
+                                    aiVideoBusy = false
+                                }
+                            }
+                        }
+                    },
+                    enabled = selectedVideo != null && !aiVideoBusy && !exporting,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (aiVideoBusy) "AI video processing..." else "AI Enhance Selected Video")
+                }
+                if (aiVideoBusy) {
+                    LinearProgressIndicator(progress = { aiVideoProgress }, modifier = Modifier.fillMaxWidth())
+                    Text((aiVideoProgress * 100).toInt().toString() + "% • Processing every video frame on device", color = Color.Gray, fontSize = 10.sp)
+                }
+                Text(aiVideoStatus, color = Color.Gray, fontSize = 10.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
