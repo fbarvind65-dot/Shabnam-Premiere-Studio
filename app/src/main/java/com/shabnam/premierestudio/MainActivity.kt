@@ -105,6 +105,7 @@ private fun EditorHome() {
     var aiVideoProgress by remember { mutableFloatStateOf(0f) }
     var aiVideoStatus by remember { mutableStateOf("Select a video to run offline AI frame enhancement") }
     var showAdvancedControls by remember { mutableStateOf(false) }
+    var activeTool by remember { mutableStateOf("Edit") }
     val editorScope = rememberCoroutineScope()
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
     var previewResizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
@@ -632,12 +633,12 @@ private fun EditorHome() {
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 listOf("Filter", "Trim", "FX", "Split", "Text", "Audio", "AI Edit", "More").forEach { tool ->
-                    FilterChip(selected = false, onClick = { showAdvancedControls = true }, label = { Text(tool, fontSize = 10.sp) })
+                    FilterChip(selected = activeTool == tool, onClick = { activeTool = tool; showAdvancedControls = true }, label = { Text(tool, fontSize = 10.sp) })
                 }
             }
             if (showAdvancedControls) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Editing controls", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("$activeTool controls", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     TextButton(onClick = { showAdvancedControls = false }) { Text("Close") }
                 }
             }
@@ -822,7 +823,7 @@ private fun EditorHome() {
                 Text("I1", color = Color.LightGray, modifier = Modifier.width(28.dp), fontSize = 11.sp)
                 Text("${imageUris.size} image(s)", color = Color(0xFFD4A16A), fontSize = 11.sp)
             }
-            if (imageUris.isNotEmpty()) {
+            if (imageUris.isNotEmpty() || selectedVideo != null) {
                 Text("Choose image overlay (bottom-right)", color = Color.LightGray, fontSize = 10.sp)
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     imageUris.forEachIndexed { index, imageUri ->
