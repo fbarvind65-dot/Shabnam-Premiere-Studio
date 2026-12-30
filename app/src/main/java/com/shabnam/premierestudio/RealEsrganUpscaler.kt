@@ -22,21 +22,13 @@ class RealEsrganUpscaler(context: Context) : AutoCloseable {
         private const val OUTPUT_TILE = TILE * SCALE
     }
 
-    private val model: CompiledModel = try {
-        CompiledModel.create(
-            context.assets,
-            MODEL_FILE,
-            CompiledModel.Options(Accelerator.GPU),
-            null
-        )
-    } catch (_: Exception) {
-        CompiledModel.create(
-            context.assets,
-            MODEL_FILE,
-            CompiledModel.Options(Accelerator.CPU),
-            null
-        )
-    }
+    // CPU is the stable baseline; this avoids requiring the optional GPU runtime.
+    private val model: CompiledModel = CompiledModel.create(
+        context.assets,
+        MODEL_FILE,
+        CompiledModel.Options(Accelerator.CPU),
+        null
+    )
     private val inputs = model.createInputBuffers()
     private val outputs = model.createOutputBuffers()
     private val inputValues = FloatArray(TILE * TILE * 3)
