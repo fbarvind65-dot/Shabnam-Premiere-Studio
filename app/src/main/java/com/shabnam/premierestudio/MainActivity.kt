@@ -590,14 +590,26 @@ private fun EditorHome() {
                     }
                     Row(Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 22.dp),
                         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("◀|", color = Color.White, fontSize = 25.sp)
-                        Text("↶ 5", color = Color.White, fontSize = 21.sp)
+                        Text("◀|", color = Color.White, fontSize = 25.sp,
+                            modifier = Modifier.clickable {
+                                val index = videoUris.indexOf(selectedVideo)
+                                if (index > 0) { selectedVideo = videoUris[index - 1]; positionMs = 0L; durationMs = 0L; trimStart = 0L; trimEnd = 0L }
+                                else player?.seekTo(0L)
+                            })
+                        Text("↶ 5", color = Color.White, fontSize = 21.sp,
+                            modifier = Modifier.clickable { player?.let { it.seekTo((it.currentPosition - 5_000L).coerceAtLeast(0L)) } })
                         Box(Modifier.size(58.dp).background(Color.White, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
                             Text(if (player?.isPlaying == true) "Ⅱ" else "▶", color = Color(0xFF242424), fontSize = 28.sp,
                                 modifier = Modifier.clickable { player?.let { if (it.isPlaying) it.pause() else it.play() } })
                         }
-                        Text("↷ 15", color = Color.White, fontSize = 21.sp)
-                        Text("|▶", color = Color.Gray, fontSize = 25.sp)
+                        Text("↷ 15", color = Color.White, fontSize = 21.sp,
+                            modifier = Modifier.clickable { player?.let { it.seekTo((it.currentPosition + 15_000L).coerceAtMost(it.duration.coerceAtLeast(0L))) } })
+                        Text("|▶", color = Color.Gray, fontSize = 25.sp,
+                            modifier = Modifier.clickable {
+                                val index = videoUris.indexOf(selectedVideo)
+                                if (index >= 0 && index < videoUris.lastIndex) { selectedVideo = videoUris[index + 1]; positionMs = 0L; durationMs = 0L; trimStart = 0L; trimEnd = 0L }
+                                else player?.let { it.seekTo(it.duration.coerceAtLeast(0L)) }
+                            })
                     }
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x99000000)).padding(horizontal = 14.dp, vertical = 5.dp)) {
                         Slider(value = positionMs.coerceIn(0L, durationMs.coerceAtLeast(0L)).toFloat(),
