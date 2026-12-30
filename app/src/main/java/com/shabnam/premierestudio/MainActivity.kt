@@ -208,7 +208,7 @@ private fun EditorHome() {
                     .build()
             ).build()
         val editedBuilder = EditedMediaItem.Builder(clipped)
-        val bitmapOverlays = mutableListOf<BitmapOverlay>()
+        val bitmapOverlays = mutableListOf<androidx.media3.effect.TextureOverlay>()
         if (titleText.isNotBlank()) {
             val titleBitmap = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(titleBitmap)
