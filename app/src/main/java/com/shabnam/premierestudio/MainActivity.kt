@@ -99,6 +99,8 @@ private fun EditorHome() {
     var titleBackgroundEnabled by remember { mutableStateOf(true) }
     var titleStyleIndex by remember { mutableIntStateOf(0) }
     var titleOpacity by remember { mutableFloatStateOf(1f) }
+    var titlePositionIndex by remember { mutableIntStateOf(7) }
+    val titleAlignments = listOf(Alignment.TopStart, Alignment.TopCenter, Alignment.TopEnd, Alignment.CenterStart, Alignment.Center, Alignment.CenterEnd, Alignment.BottomStart, Alignment.BottomCenter, Alignment.BottomEnd)
     val titleStyles = listOf("Bold", "Normal", "Italic")
     val titleColors = listOf(android.graphics.Color.WHITE, android.graphics.Color.YELLOW, android.graphics.Color.CYAN, android.graphics.Color.RED, android.graphics.Color.GREEN)
     var lastDeletedVideo by remember { mutableStateOf<Pair<Int, Uri>?>(null) }
@@ -238,15 +240,19 @@ private fun EditorHome() {
             val measured = paint.measureText(titleText)
             val scale = if (measured > maxWidth) maxWidth / measured else 1f
             canvas.save()
-            canvas.scale(scale, scale, 540f, 1740f)
+            val column = titlePositionIndex % 3
+            val row = titlePositionIndex / 3
+            val centerX = when (column) { 0 -> 48f + paint.measureText(titleText) / 2f + 28f; 1 -> 540f; else -> 1080f - paint.measureText(titleText) / 2f - 28f }
+            val baseline = when (row) { 0 -> 150f + titleSizeSp * 2f; 1 -> 960f + titleSizeSp; else -> 1730f }
+            canvas.scale(scale, scale, centerX, baseline)
             val textWidth = paint.measureText(titleText)
-            val left = 540f - textWidth / 2f - 28f
-            val right = 540f + textWidth / 2f + 28f
+            val left = centerX - textWidth / 2f - 28f
+            val right = centerX + textWidth / 2f + 28f
             if (titleBackgroundEnabled) {
                 val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb(165, 0, 0, 0) }
-                canvas.drawRoundRect(left, 1730f - (titleSizeSp * 2f) - 28f, right, 1760f, 18f, 18f, bg)
+                canvas.drawRoundRect(left, baseline - (titleSizeSp * 2f) - 28f, right, baseline + 30f, 18f, 18f, bg)
             }
-            canvas.drawText(titleText, 540f, 1730f, paint)
+            canvas.drawText(titleText, centerX, baseline, paint)
             canvas.restore()
             bitmapOverlays.add(BitmapOverlay.createStaticBitmapOverlay(titleBitmap))
         }
@@ -372,8 +378,8 @@ private fun EditorHome() {
                             fontSize = titleSizeSp.sp,
                             fontWeight = if (titleStyleIndex == 1) FontWeight.Normal else FontWeight.Bold,
                             fontStyle = if (titleStyleIndex == 2) FontStyle.Italic else FontStyle.Normal,
-                            modifier = Modifier.align(Alignment.BottomCenter)
-                                .padding(bottom = 48.dp)
+                            modifier = Modifier.align(titleAlignments[titlePositionIndex])
+                                .padding(12.dp)
                                 .then(if (titleBackgroundEnabled) Modifier.background(Color(0x99000000), RoundedCornerShape(8.dp)) else Modifier)
                                 .padding(horizontal = 14.dp, vertical = 8.dp)
                         )
@@ -464,13 +470,19 @@ private fun EditorHome() {
             Slider(value = titleSizeSp, onValueChange = { titleSizeSp = it }, valueRange = 18f..56f)
             Text("Title opacity: ${(titleOpacity * 100).toInt()}%", color = Color.LightGray, fontSize = 10.sp)
             Slider(value = titleOpacity, onValueChange = { titleOpacity = it }, valueRange = 0.2f..1f)
+            Text("Title position", color = Color.LightGray, fontSize = 10.sp)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("TL", "TC", "TR", "ML", "C", "MR", "BL", "BC", "BR").forEachIndexed { index, label ->
+                    FilterChip(selected = titlePositionIndex == index, onClick = { titlePositionIndex = index }, label = { Text(label, fontSize = 9.sp) })
+                }
+            }
             Text("Font style", color = Color.LightGray, fontSize = 10.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 titleStyles.forEachIndexed { index, style ->
                     FilterChip(selected = titleStyleIndex == index, onClick = { titleStyleIndex = index }, label = { Text(style, fontSize = 10.sp) })
                 }
             }
-            Text("Title color, size, opacity, background and font style are included in export.", color = Color.Gray, fontSize = 10.sp)
+            Text("Title position, color, size, opacity, background and font style are included in export.", color = Color.Gray, fontSize = 10.sp)
             Spacer(Modifier.height(8.dp))
             Text("TIMELINE • Tap a clip to select", color = Color(0xFFB8B9C5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
