@@ -74,7 +74,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-private data class TimelineVideoClip(
+internal data class TimelineVideoClip(
     val id: String = UUID.randomUUID().toString(),
     val uri: Uri,
     val startMs: Long,
