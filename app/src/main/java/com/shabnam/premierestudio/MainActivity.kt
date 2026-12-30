@@ -876,8 +876,12 @@ private fun EditorHome() {
                                 var resultFile: File? = null
                                 try {
                                     resultFile = withContext(Dispatchers.IO) {
+                                        var lastReportedProgress = 0f
                                         AiVideoEnhancer(context).enhance(sourceUri) { progress ->
-                                            editorScope.launch { aiVideoProgress = progress }
+                                            if (progress >= lastReportedProgress + 0.02f || progress >= 1f) {
+                                                lastReportedProgress = progress
+                                                editorScope.launch { aiVideoProgress = progress }
+                                            }
                                         }
                                     }
                                     withContext(Dispatchers.IO) { saveExportToGallery(resultFile!!) }
