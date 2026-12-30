@@ -1287,6 +1287,7 @@ private fun EditorHome() {
             Text(exportMessage, color = Color.Gray, fontSize = 10.sp)
             Text("Local editing • Gallery export • 30 FPS project", color = Color(0xFF55D6C2), fontSize = 10.sp)
         }
+        }
         if (videoUris.isNotEmpty()) {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xFF202226))) {
             NavigationBar(
@@ -1324,5 +1325,4 @@ private fun EditorHome() {
         }
         }
     }
-}
 }
