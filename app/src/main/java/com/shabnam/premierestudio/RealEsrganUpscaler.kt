@@ -6,13 +6,15 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
-import com.google.ai.edge.litert.Accelerator
-import com.google.ai.edge.litert.CompiledModel
+import org.tensorflow.lite.Interpreter
+import java.io.FileInputStream
+import java.nio.ByteOrder
+import java.nio.channels.FileChannel
 
 /**
- * Offline Real-ESRGAN General x4v3 frame/image upscaler.
- * Model input is NHWC RGB float [1,128,128,3]; output is NCHW RGB float [1,3,512,512].
- * Video integration will reuse upscale() for decoded frames after image/device validation.
+ * Offline Real-ESRGAN General x4v3 image upscaler.
+ * Input tensor: NHWC float [1,128,128,3].
+ * Output tensor: NCHW float [1,3,512,512].
  */
 class RealEsrganUpscaler(context: Context) : AutoCloseable {
     companion object {
@@ -22,16 +24,21 @@ class RealEsrganUpscaler(context: Context) : AutoCloseable {
         private const val OUTPUT_TILE = TILE * SCALE
     }
 
-    // CPU is the stable baseline; this avoids requiring the optional GPU runtime.
-    private val model: CompiledModel = CompiledModel.create(
-        context.assets,
-        MODEL_FILE,
-        CompiledModel.Options(Accelerator.CPU),
-        null
+    private val modelBuffer = context.assets.openFd(MODEL_FILE).use { asset ->
+        FileInputStream(asset.fileDescriptor).channel.map(
+            FileChannel.MapMode.READ_ONLY,
+            asset.startOffset,
+            asset.declaredLength
+        ).order(ByteOrder.nativeOrder())
+    }
+    private val interpreter = Interpreter(
+        modelBuffer,
+        Interpreter.Options().setNumThreads(4)
     )
-    private val inputs = model.createInputBuffers()
-    private val outputs = model.createOutputBuffers()
-    private val inputValues = FloatArray(TILE * TILE * 3)
+    private val input = Array(1) { Array(TILE) { Array(TILE) { FloatArray(3) } } }
+    private val output = Array(1) {
+        Array(3) { Array(OUTPUT_TILE) { FloatArray(OUTPUT_TILE) } }
+    }
     private val inputPixels = IntArray(TILE * TILE)
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 
@@ -39,7 +46,11 @@ class RealEsrganUpscaler(context: Context) : AutoCloseable {
         require(source.width in 1..512 && source.height in 1..512) {
             "AI test accepts images up to 512 px per side"
         }
-        val result = Bitmap.createBitmap(source.width * SCALE, source.height * SCALE, Bitmap.Config.ARGB_8888)
+        val result = Bitmap.createBitmap(
+            source.width * SCALE,
+            source.height * SCALE,
+            Bitmap.Config.ARGB_8888
+        )
         val resultCanvas = Canvas(result)
         val columns = (source.width + TILE - 1) / TILE
         val rows = (source.height + TILE - 1) / TILE
@@ -55,32 +66,51 @@ class RealEsrganUpscaler(context: Context) : AutoCloseable {
 
                 val inputTile = Bitmap.createBitmap(TILE, TILE, Bitmap.Config.ARGB_8888)
                 val tileCanvas = Canvas(inputTile)
-                val sourceRect = Rect(left, top, left + width, top + height)
-                val targetRect = Rect(0, 0, TILE, TILE)
-                tileCanvas.drawBitmap(source, sourceRect, targetRect, paint)
+                tileCanvas.drawBitmap(
+                    source,
+                    Rect(left, top, left + width, top + height),
+                    Rect(0, 0, TILE, TILE),
+                    paint
+                )
                 inputTile.getPixels(inputPixels, 0, TILE, 0, 0, TILE, TILE)
 
-                var offset = 0
-                for (pixel in inputPixels) {
-                    inputValues[offset++] = Color.red(pixel) / 255f
-                    inputValues[offset++] = Color.green(pixel) / 255f
-                    inputValues[offset++] = Color.blue(pixel) / 255f
+                var pixelIndex = 0
+                for (y in 0 until TILE) {
+                    for (x in 0 until TILE) {
+                        val pixel = inputPixels[pixelIndex++]
+                        input[0][y][x][0] = Color.red(pixel) / 255f
+                        input[0][y][x][1] = Color.green(pixel) / 255f
+                        input[0][y][x][2] = Color.blue(pixel) / 255f
+                    }
                 }
-                inputs[0].writeFloat(inputValues)
-                model.run(inputs, outputs)
-                val values = outputs[0].readFloat()
 
-                // The pinned LiteRT model exposes RGB output as NCHW [1,3,512,512].
+                interpreter.run(input, output)
+
                 val outputPixels = IntArray(OUTPUT_TILE * OUTPUT_TILE)
-                val plane = OUTPUT_TILE * OUTPUT_TILE
-                for (index in outputPixels.indices) {
-                    val red = (values[index] * 255f).toInt().coerceIn(0, 255)
-                    val green = (values[plane + index] * 255f).toInt().coerceIn(0, 255)
-                    val blue = (values[plane * 2 + index] * 255f).toInt().coerceIn(0, 255)
-                    outputPixels[index] = Color.rgb(red, green, blue)
+                var index = 0
+                for (y in 0 until OUTPUT_TILE) {
+                    for (x in 0 until OUTPUT_TILE) {
+                        val red = (output[0][0][y][x] * 255f).toInt().coerceIn(0, 255)
+                        val green = (output[0][1][y][x] * 255f).toInt().coerceIn(0, 255)
+                        val blue = (output[0][2][y][x] * 255f).toInt().coerceIn(0, 255)
+                        outputPixels[index++] = Color.rgb(red, green, blue)
+                    }
                 }
-                val outputTile = Bitmap.createBitmap(OUTPUT_TILE, OUTPUT_TILE, Bitmap.Config.ARGB_8888)
-                outputTile.setPixels(outputPixels, 0, OUTPUT_TILE, 0, 0, OUTPUT_TILE, OUTPUT_TILE)
+
+                val outputTile = Bitmap.createBitmap(
+                    OUTPUT_TILE,
+                    OUTPUT_TILE,
+                    Bitmap.Config.ARGB_8888
+                )
+                outputTile.setPixels(
+                    outputPixels,
+                    0,
+                    OUTPUT_TILE,
+                    0,
+                    0,
+                    OUTPUT_TILE,
+                    OUTPUT_TILE
+                )
                 val destination = Rect(
                     left * SCALE,
                     top * SCALE,
@@ -99,8 +129,6 @@ class RealEsrganUpscaler(context: Context) : AutoCloseable {
     }
 
     override fun close() {
-        inputs.forEach { it.close() }
-        outputs.forEach { it.close() }
-        model.close()
+        interpreter.close()
     }
 }
