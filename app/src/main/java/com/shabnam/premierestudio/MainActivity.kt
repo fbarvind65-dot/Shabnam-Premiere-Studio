@@ -31,6 +31,12 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.Dispatchers
@@ -816,13 +822,35 @@ private fun EditorHome() {
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.SpaceBetween) {
+            NavigationBar(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = Color(0xFF202226),
+                contentColor = Color(0xFF55C8C0),
+                tonalElevation = 0.dp
+            ) {
                 listOf("Edit", "Audio", "Text", "Overlay", "Effects", "Captions").forEach { tab ->
-                    Column(Modifier.clickable { selectedToolTab = tab; showAdvancedControls = true }.padding(horizontal = 7.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(when (tab) { "Edit" -> "✂"; "Audio" -> "♫"; "Text" -> "T"; "Overlay" -> "▧"; "Effects" -> "☆"; else -> "▤" },
-                            color = if (selectedToolTab == tab) Color(0xFF55C8C0) else Color.LightGray, fontSize = 23.sp)
-                        Text(tab, color = if (selectedToolTab == tab) Color(0xFF55D6C2) else Color.LightGray, fontSize = 10.sp)
+                    val tabIcon = when (tab) {
+                        "Edit" -> Icons.Default.ContentCut
+                        "Audio" -> Icons.Default.MusicNote
+                        "Text" -> Icons.Default.TextFields
+                        "Overlay" -> Icons.Default.Image
+                        "Effects" -> Icons.Default.AutoAwesome
+                        else -> Icons.Default.Subtitles
                     }
+                    NavigationBarItem(
+                        selected = selectedToolTab == tab,
+                        onClick = { selectedToolTab = tab; showAdvancedControls = true },
+                        icon = { Icon(tabIcon, contentDescription = tab) },
+                        label = { Text(tab, fontSize = 9.sp, maxLines = 1) },
+                        alwaysShowLabel = true,
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color(0xFF55D6C2),
+                            selectedTextColor = Color(0xFF55D6C2),
+                            indicatorColor = Color(0xFF164C4A),
+                            unselectedIconColor = Color(0xFFB7BBC2),
+                            unselectedTextColor = Color(0xFFB7BBC2)
+                        )
+                    )
                 }
             }
             if (showAdvancedControls) {
