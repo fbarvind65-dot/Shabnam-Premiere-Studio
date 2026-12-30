@@ -2,18 +2,23 @@ package com.shabnam.premierestudio
 
 import android.net.Uri
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,8 +30,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
 import androidx.media3.ui.PlayerView
+import java.io.File
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,6 +60,12 @@ private fun EditorHome() {
     val audioUris = remember { mutableStateListOf<Uri>() }
     val imageUris = remember { mutableStateListOf<Uri>() }
     var selectedVideo by remember { mutableStateOf<Uri?>(null) }
+    var durationMs by remember { mutableLongStateOf(0L) }
+    var positionMs by remember { mutableLongStateOf(0L) }
+    var trimStart by remember { mutableLongStateOf(0L) }
+    var trimEnd by remember { mutableLongStateOf(0L) }
+    var exporting by remember { mutableStateOf(false) }
+    var exportMessage by remember { mutableStateOf("Select a video clip to edit") }
 
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -58,12 +75,10 @@ private fun EditorHome() {
                 context.contentResolver.takePersistableUriPermission(
                     uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
-            } catch (_: SecurityException) {
-                // Some document providers do not offer persistable permissions.
-            }
+            } catch (_: SecurityException) { }
             when (context.contentResolver.getType(uri)?.substringBefore('/') ?: "") {
-                "video" -> {
-                    if (uri !in videoUris) videoUris.add(uri)
+                "video" -> if (uri !in videoUris) {
+                    videoUris.add(uri)
                     if (selectedVideo == null) selectedVideo = uri
                 }
                 "audio" -> if (uri !in audioUris) audioUris.add(uri)
@@ -82,105 +97,166 @@ private fun EditorHome() {
         }
     }
     DisposableEffect(player) {
-        onDispose { player?.release() }
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_READY) {
+                    durationMs = player?.duration?.coerceAtLeast(0L) ?: 0L
+                    trimStart = 0L
+                    trimEnd = durationMs
+                }
+            }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                positionMs = player?.currentPosition ?: 0L
+            }
+        }
+        player?.addListener(listener)
+        onDispose {
+            player?.removeListener(listener)
+            player?.release()
+        }
+    }
+
+    fun exportTrim() {
+        val uri = selectedVideo ?: return
+        val total = durationMs
+        if (total <= 0L || trimEnd <= trimStart || trimEnd > total) {
+            Toast.makeText(context, "Valid trim range select karein", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val outputDir = context.getExternalFilesDir(null) ?: context.filesDir
+        val output = File(outputDir, "Shabnam_Edit_${System.currentTimeMillis()}.mp4")
+        val clipped = MediaItem.Builder()
+            .setUri(uri)
+            .setClippingConfiguration(
+                MediaItem.ClippingConfiguration.Builder()
+                    .setStartPositionMs(trimStart)
+                    .setEndPositionMs(trimEnd)
+                    .build()
+            ).build()
+        val edited = EditedMediaItem.Builder(clipped).build()
+        exporting = true
+        exportMessage = "Exporting trimmed video..."
+        val transformer = Transformer.Builder(context)
+            .addListener(object : Transformer.Listener {
+                override fun onCompleted(composition: androidx.media3.transformer.Composition, exportResult: ExportResult) {
+                    exporting = false
+                    exportMessage = "Export complete: " + output.name
+                    Toast.makeText(context, "Export saved in app storage", Toast.LENGTH_LONG).show()
+                }
+                override fun onError(
+                    composition: androidx.media3.transformer.Composition,
+                    exportResult: ExportResult,
+                    exportException: ExportException
+                ) {
+                    exporting = false
+                    exportMessage = "Export failed: " + (exportException.message ?: "Unknown error")
+                    Toast.makeText(context, "Export failed", Toast.LENGTH_LONG).show()
+                }
+            }).build()
+        transformer.start(edited, output.absolutePath)
     }
 
     Surface(Modifier.fillMaxSize(), color = Color(0xFF101116)) {
-        Column(Modifier.fillMaxSize().padding(14.dp)) {
+        Column(Modifier.fillMaxSize().padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("SHABNAM", color = Color(0xFF9B91FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Text("Premiere Studio", fontSize = 23.sp, fontWeight = FontWeight.Bold)
                 }
-                Text("v0.2.0", color = Color.LightGray, fontSize = 12.sp)
+                Text("v0.3.0", color = Color.LightGray, fontSize = 12.sp)
             }
-            Spacer(Modifier.height(14.dp))
-            Card(
-                Modifier.fillMaxWidth().weight(1f),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF08090D))
-            ) {
+            Spacer(Modifier.height(10.dp))
+            Card(Modifier.fillMaxWidth().weight(1f), colors = CardDefaults.cardColors(containerColor = Color(0xFF08090D))) {
                 if (player != null) {
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
-                        factory = { viewContext ->
-                            PlayerView(viewContext).apply {
-                                this.player = player
-                                useController = true
-                                setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                            }
-                        },
+                        factory = { PlayerView(it).apply { this.player = player; useController = true } },
                         update = { it.player = player }
                     )
                 } else {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Default.PlayArrow, null, tint = Color(0xFF9B91FF), modifier = Modifier.size(54.dp))
-                            Text("Preview monitor")
-                            Text("Import a video to preview it here", color = Color.Gray, fontSize = 12.sp)
-                        }
+                        Text("Import a video to preview it", color = Color.Gray)
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(
-                    onClick = { picker.launch(arrayOf("video/*", "audio/*", "image/*")) },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Default.Add, null)
-                    Text(" Import media")
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { picker.launch(arrayOf("video/*", "audio/*", "image/*")) }, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.Add, null); Text(" Import")
                 }
                 OutlinedButton(
                     onClick = { player?.let { if (it.isPlaying) it.pause() else it.play() } },
-                    enabled = player != null,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Default.PlayArrow, null)
-                    Text(" Play / Pause")
-                }
+                    enabled = player != null, modifier = Modifier.weight(1f)
+                ) { Icon(Icons.Default.PlayArrow, null); Text(" Play / Pause") }
             }
-            Spacer(Modifier.height(14.dp))
-            Text("TIMELINE", color = Color(0xFFB8B9C5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
-            TrackLane("V1  Video", Color(0xFF5366A8), videoUris.size)
-            Spacer(Modifier.height(6.dp))
-            TrackLane("A1  Audio", Color(0xFF287D75), audioUris.size)
-            Spacer(Modifier.height(6.dp))
-            TrackLane("I1  Images", Color(0xFF8A633E), imageUris.size)
-            Spacer(Modifier.height(10.dp))
-            HorizontalDivider(color = Color(0xFF30323B))
-            Row(
-                Modifier.fillMaxWidth().padding(top = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("Project • 30 FPS", color = Color.LightGray, fontSize = 12.sp)
-                Text("Local device storage", color = Color(0xFF55D6C2), fontSize = 12.sp)
-            }
-        }
-    }
-}
-
-@Composable
-private fun TrackLane(title: String, tint: Color, clipCount: Int) {
-    Row(
-        Modifier.fillMaxWidth().height(54.dp)
-            .background(Color(0xFF1B1D26), RoundedCornerShape(8.dp)).padding(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(title, color = Color.LightGray, fontSize = 11.sp, modifier = Modifier.padding(end = 8.dp))
-        Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            repeat(clipCount.coerceAtMost(12)) { index ->
-                Box(
-                    Modifier.size(74.dp, 38.dp).background(tint, RoundedCornerShape(5.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("Clip ${index + 1}", color = Color.White, fontSize = 10.sp)
+            Text("TIMELINE • Tap a clip to select", color = Color(0xFFB8B9C5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("V1", color = Color.LightGray, modifier = Modifier.width(28.dp), fontSize = 11.sp)
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    videoUris.forEachIndexed { index, uri ->
+                        val selected = uri == selectedVideo
+                        Box(
+                            Modifier.width(86.dp).height(40.dp)
+                                .background(if (selected) Color(0xFF8D80F5) else Color(0xFF35466F), RoundedCornerShape(6.dp))
+                                .clickable {
+                                    selectedVideo = uri
+                                    durationMs = 0L
+                                    positionMs = 0L
+                                    trimStart = 0L
+                                    trimEnd = 0L
+                                }.padding(5.dp),
+                            contentAlignment = Alignment.Center
+                        ) { Text("Video ${index + 1}", color = Color.White, fontSize = 10.sp) }
+                    }
+                    if (videoUris.isEmpty()) Text("Empty", color = Color.Gray, fontSize = 11.sp)
                 }
             }
-            if (clipCount == 0) Text("Empty track", color = Color.DarkGray, fontSize = 11.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("A1", color = Color.LightGray, modifier = Modifier.width(28.dp), fontSize = 11.sp)
+                Text("${audioUris.size} audio clip(s)", color = Color(0xFF55D6C2), fontSize = 11.sp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("I1", color = Color.LightGray, modifier = Modifier.width(28.dp), fontSize = 11.sp)
+                Text("${imageUris.size} image(s)", color = Color(0xFFD4A16A), fontSize = 11.sp)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = {
+                        val i = videoUris.indexOf(selectedVideo)
+                        if (i > 0) {
+                            val item = videoUris.removeAt(i)
+                            videoUris.add(i - 1, item)
+                        }
+                    }, enabled = videoUris.indexOf(selectedVideo) > 0, modifier = Modifier.weight(1f)
+                ) { Icon(Icons.Default.KeyboardArrowUp, null); Text("Move") }
+                OutlinedButton(
+                    onClick = {
+                        val i = videoUris.indexOf(selectedVideo)
+                        if (i >= 0 && i < videoUris.lastIndex) {
+                            val item = videoUris.removeAt(i)
+                            videoUris.add(i + 1, item)
+                        }
+                    }, enabled = videoUris.indexOf(selectedVideo) in 0 until (videoUris.size - 1), modifier = Modifier.weight(1f)
+                ) { Icon(Icons.Default.KeyboardArrowDown, null); Text("Move") }
+                OutlinedButton(
+                    onClick = {
+                        selectedVideo?.let { videoUris.remove(it) }
+                        selectedVideo = videoUris.firstOrNull()
+                    }, enabled = selectedVideo != null, modifier = Modifier.weight(1f)
+                ) { Icon(Icons.Default.Delete, null); Text("Delete") }
+            }
+            Text("TRIM SELECTED VIDEO", color = Color(0xFFB8B9C5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("Start: ${trimStart / 1000}s  •  End: ${trimEnd / 1000}s  •  Duration: ${durationMs / 1000}s", color = Color.LightGray, fontSize = 11.sp)
+            Text("Trim start", color = Color.Gray, fontSize = 10.sp)
+            Slider(value = if (durationMs > 0) trimStart.toFloat() else 0f, onValueChange = { trimStart = it.toLong().coerceAtMost(trimEnd - 1) }, valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(), enabled = durationMs > 1L)
+            Text("Trim end", color = Color.Gray, fontSize = 10.sp)
+            Slider(value = if (durationMs > 0) trimEnd.toFloat() else 0f, onValueChange = { trimEnd = it.toLong().coerceAtLeast(trimStart + 1).coerceAtMost(durationMs) }, valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(), enabled = durationMs > 1L)
+            Button(onClick = { exportTrim() }, enabled = selectedVideo != null && durationMs > 1L && !exporting, modifier = Modifier.fillMaxWidth()) {
+                Text(if (exporting) "Exporting..." else "Export trimmed video")
+            }
+            Text(exportMessage, color = Color.Gray, fontSize = 10.sp)
+            Text("Local editing • 30 FPS project", color = Color(0xFF55D6C2), fontSize = 10.sp)
         }
     }
 }
