@@ -98,6 +98,7 @@ private fun EditorHome() {
     var titleColorIndex by remember { mutableIntStateOf(0) }
     var titleBackgroundEnabled by remember { mutableStateOf(true) }
     var titleStyleIndex by remember { mutableIntStateOf(0) }
+    var titleOpacity by remember { mutableFloatStateOf(1f) }
     val titleStyles = listOf("Bold", "Normal", "Italic")
     val titleColors = listOf(android.graphics.Color.WHITE, android.graphics.Color.YELLOW, android.graphics.Color.CYAN, android.graphics.Color.RED, android.graphics.Color.GREEN)
     var lastDeletedVideo by remember { mutableStateOf<Pair<Int, Uri>?>(null) }
@@ -227,6 +228,7 @@ private fun EditorHome() {
             val canvas = Canvas(titleBitmap)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = titleColors[titleColorIndex]
+                alpha = (titleOpacity * 255f).toInt().coerceIn(0, 255)
                 textSize = titleSizeSp * 2f
                 typeface = when (titleStyleIndex) { 1 -> Typeface.create(Typeface.DEFAULT, Typeface.NORMAL); 2 -> Typeface.create(Typeface.DEFAULT, Typeface.ITALIC); else -> Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
                 textAlign = Paint.Align.CENTER
@@ -366,7 +368,7 @@ private fun EditorHome() {
                     if (titleText.isNotBlank()) {
                         Text(
                             text = titleText,
-                            color = Color(titleColors[titleColorIndex]),
+                            color = Color(titleColors[titleColorIndex]).copy(alpha = titleOpacity),
                             fontSize = titleSizeSp.sp,
                             fontWeight = if (titleStyleIndex == 1) FontWeight.Normal else FontWeight.Bold,
                             fontStyle = if (titleStyleIndex == 2) FontStyle.Italic else FontStyle.Normal,
@@ -460,13 +462,15 @@ private fun EditorHome() {
             }
             Text("Title size: ${titleSizeSp.toInt()} sp", color = Color.Gray, fontSize = 10.sp)
             Slider(value = titleSizeSp, onValueChange = { titleSizeSp = it }, valueRange = 18f..56f)
+            Text("Title opacity: ${(titleOpacity * 100).toInt()}%", color = Color.LightGray, fontSize = 10.sp)
+            Slider(value = titleOpacity, onValueChange = { titleOpacity = it }, valueRange = 0.2f..1f)
             Text("Font style", color = Color.LightGray, fontSize = 10.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 titleStyles.forEachIndexed { index, style ->
                     FilterChip(selected = titleStyleIndex == index, onClick = { titleStyleIndex = index }, label = { Text(style, fontSize = 10.sp) })
                 }
             }
-            Text("Title color, size, background and font style are included in export.", color = Color.Gray, fontSize = 10.sp)
+            Text("Title color, size, opacity, background and font style are included in export.", color = Color.Gray, fontSize = 10.sp)
             Spacer(Modifier.height(8.dp))
             Text("TIMELINE • Tap a clip to select", color = Color(0xFFB8B9C5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
