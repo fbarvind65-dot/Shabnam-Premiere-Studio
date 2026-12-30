@@ -42,8 +42,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.transformer.EditedMediaItem
-import androidx.media3.transformer.EditedMediaItemSequence
-import androidx.media3.transformer.Composition
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
@@ -204,25 +202,8 @@ private fun EditorHome() {
         }
         val edited = editedBuilder.build()
         val audioToMix = audioUris.firstOrNull()
-        val composition = if (audioToMix != null) {
-            val audioClip = MediaItem.Builder()
-                .setUri(audioToMix)
-                .setClippingConfiguration(
-                    MediaItem.ClippingConfiguration.Builder()
-                        .setStartPositionMs(0L)
-                        .setEndPositionMs((trimEnd - trimStart).coerceAtLeast(1L))
-                        .build()
-                ).build()
-            val audioEdited = EditedMediaItem.Builder(audioClip).build()
-            Composition.Builder(
-                listOf(
-                    EditedMediaItemSequence.withAudioAndVideoFrom(listOf(edited)),
-                    EditedMediaItemSequence.withAudioFrom(listOf(audioEdited))
-                )
-            ).build()
-        } else null
         exporting = true
-        exportMessage = when { audioToMix != null -> "Exporting video with background audio..." ; titleText.isNotBlank() -> "Exporting video with title overlay..." ; else -> "Exporting trimmed video..." }
+        exportMessage = if (titleText.isBlank()) "Exporting trimmed video..." else "Exporting video with title overlay..."
         val transformer = Transformer.Builder(context)
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: androidx.media3.transformer.Composition, exportResult: ExportResult) {
@@ -246,8 +227,7 @@ private fun EditorHome() {
                     Toast.makeText(context, "Export failed", Toast.LENGTH_LONG).show()
                 }
             }).build()
-        if (composition != null) transformer.start(composition, output.absolutePath)
-        else transformer.start(edited, output.absolutePath)
+        transformer.start(edited, output.absolutePath)
     }
 
     Surface(Modifier.fillMaxSize(), color = Color(0xFF101116)) {
