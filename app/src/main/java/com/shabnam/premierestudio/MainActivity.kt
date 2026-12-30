@@ -206,15 +206,29 @@ private fun EditorHome() {
             }
             Spacer(Modifier.height(10.dp))
             Card(Modifier.fillMaxWidth().weight(1f), colors = CardDefaults.cardColors(containerColor = Color(0xFF08090D))) {
-                if (player != null) {
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { PlayerView(it).apply { this.player = player; useController = true } },
-                        update = { it.player = player }
-                    )
-                } else {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("Import a video to preview it", color = Color.Gray)
+                Box(Modifier.fillMaxSize()) {
+                    if (player != null) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { PlayerView(it).apply { this.player = player; useController = true } },
+                            update = { it.player = player }
+                        )
+                    } else {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("Import a video to preview it", color = Color.Gray)
+                        }
+                    }
+                    if (titleText.isNotBlank()) {
+                        Text(
+                            text = titleText,
+                            color = Color.White,
+                            fontSize = 25.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                                .padding(bottom = 48.dp)
+                                .background(Color(0x99000000), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
                     }
                 }
             }
@@ -270,6 +284,31 @@ private fun EditorHome() {
                     modifier = Modifier.weight(1f)
                 )
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Preview volume", color = Color.LightGray, fontSize = 11.sp)
+                Slider(
+                    value = previewVolume,
+                    onValueChange = {
+                        previewVolume = it
+                        if (!previewMuted) player?.volume = it
+                    },
+                    valueRange = 0f..1f,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = {
+                    previewMuted = !previewMuted
+                    player?.volume = if (previewMuted) 0f else previewVolume
+                }) { Text(if (previewMuted) "Unmute" else "Mute") }
+            }
+            OutlinedTextField(
+                value = titleText,
+                onValueChange = { titleText = it },
+                label = { Text("Preview title text") },
+                placeholder = { Text("Type a title to preview") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text("Title is preview-only for now; export overlay is not yet enabled.", color = Color.Gray, fontSize = 10.sp)
             Spacer(Modifier.height(8.dp))
             Text("TIMELINE • Tap a clip to select", color = Color(0xFFB8B9C5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
