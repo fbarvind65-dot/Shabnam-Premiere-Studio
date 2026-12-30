@@ -224,9 +224,12 @@ private fun EditorHome() {
                     .build()
             ).build()
         val editedBuilder = EditedMediaItem.Builder(clipped)
+        val exportWidth = player?.videoSize?.width?.takeIf { it > 0 } ?: 1080
+        val exportHeight = player?.videoSize?.height?.takeIf { it > 0 } ?: 1920
+        val shortSide = minOf(exportWidth, exportHeight).toFloat()
         val bitmapOverlays = mutableListOf<androidx.media3.effect.TextureOverlay>()
         if (titleText.isNotBlank()) {
-            val titleBitmap = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
+            val titleBitmap = Bitmap.createBitmap(exportWidth, exportHeight, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(titleBitmap)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = titleColors[titleColorIndex]
@@ -236,14 +239,14 @@ private fun EditorHome() {
                 textAlign = Paint.Align.CENTER
                 setShadowLayer(5f, 2f, 2f, android.graphics.Color.BLACK)
             }
-            val maxWidth = 940f
+            val maxWidth = exportWidth * 0.87f
             val measured = paint.measureText(titleText)
             val scale = if (measured > maxWidth) maxWidth / measured else 1f
             canvas.save()
             val column = titlePositionIndex % 3
             val row = titlePositionIndex / 3
-            val centerX = when (column) { 0 -> 48f + paint.measureText(titleText) / 2f + 28f; 1 -> 540f; else -> 1080f - paint.measureText(titleText) / 2f - 28f }
-            val baseline = when (row) { 0 -> 150f + titleSizeSp * 2f; 1 -> 960f + titleSizeSp; else -> 1730f }
+            val centerX = when (column) { 0 -> exportWidth * 0.045f + paint.measureText(titleText) / 2f + 28f; 1 -> exportWidth / 2f; else -> exportWidth - paint.measureText(titleText) / 2f - exportWidth * 0.045f }
+            val baseline = when (row) { 0 -> exportHeight * 0.08f + titleSizeSp * 2f; 1 -> exportHeight * 0.5f + titleSizeSp; else -> exportHeight * 0.9f }
             canvas.scale(scale, scale, centerX, baseline)
             val textWidth = paint.measureText(titleText)
             val left = centerX - textWidth / 2f - 28f
@@ -260,17 +263,17 @@ private fun EditorHome() {
             try {
                 context.contentResolver.openInputStream(imageUri)?.use { stream ->
                     BitmapFactory.decodeStream(stream)?.let { source ->
-                        val stickerCanvasBitmap = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
+                        val stickerCanvasBitmap = Bitmap.createBitmap(exportWidth, exportHeight, Bitmap.Config.ARGB_8888)
                         val stickerCanvas = Canvas(stickerCanvasBitmap)
                         val stickerPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-                        val maxSide = stickerSizeDp * 3f
+                        val maxSide = stickerSizeDp * shortSide / 360f
                         val ratio = minOf(maxSide / source.width, maxSide / source.height)
                         val width = source.width * ratio
                         val height = source.height * ratio
                         val column = stickerPositionIndex % 3
                         val row = stickerPositionIndex / 3
-                        val left = when (column) { 0 -> 48f; 1 -> (1080f - width) / 2f; else -> 1080f - width - 48f }
-                        val top = when (row) { 0 -> 48f; 1 -> (1920f - height) / 2f; else -> 1920f - height - 150f }
+                        val left = when (column) { 0 -> shortSide * 0.045f; 1 -> (exportWidth - width) / 2f; else -> exportWidth - width - shortSide * 0.045f }
+                        val top = when (row) { 0 -> shortSide * 0.045f; 1 -> (exportHeight - height) / 2f; else -> exportHeight - height - shortSide * 0.14f }
                         stickerCanvas.drawBitmap(source, null, android.graphics.RectF(left, top, left + width, top + height), stickerPaint)
                         bitmapOverlays.add(BitmapOverlay.createStaticBitmapOverlay(stickerCanvasBitmap))
                         source.recycle()
