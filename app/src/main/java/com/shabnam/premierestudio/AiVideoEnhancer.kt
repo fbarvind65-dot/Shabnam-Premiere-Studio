@@ -46,7 +46,7 @@ class AiVideoEnhancer(private val context: Context) {
                     ?: error("Video duration unavailable")) * 1000L
             val fps = sourceFormat.getIntegerOrDefault(MediaFormat.KEY_FRAME_RATE, 30).coerceIn(1, 60)
             val frameIntervalUs = 1_000_000L / fps
-            val frameCount = max(1L, (durationUs + frameIntervalUs - 1L) / frameIntervalUs)
+            val frameCount = max(1L, (durationUs * fps + 999_999L) / 1_000_000L)
 
             firstFrame = retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST)
                 ?: error("Could not decode first video frame")
@@ -151,7 +151,7 @@ class AiVideoEnhancer(private val context: Context) {
                     }
                 }
             }
-            scaledFirst.recycle()
+            if (!scaledFirst.isRecycled) scaledFirst.recycle()
 
             if (audioTrack != null && muxerStarted && muxerAudioTrack >= 0) {
                 val audioFormat = extractor.getTrackFormat(audioTrack)
@@ -163,7 +163,7 @@ class AiVideoEnhancer(private val context: Context) {
                 while (true) {
                     audioBuffer.clear()
                     val size = extractor.readSampleData(audioBuffer, 0)
-                    if (size < 0) break
+                    if (size < 0 || extractor.sampleTime < 0L || extractor.sampleTime >= durationUs) break
                     audioInfo.set(0, size, extractor.sampleTime, extractor.sampleFlags)
                     audioBuffer.position(0)
                     audioBuffer.limit(size)
