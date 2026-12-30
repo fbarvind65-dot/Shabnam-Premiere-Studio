@@ -52,6 +52,7 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.AspectRatioFrameLayout
 import java.io.File
 
 class MainActivity : ComponentActivity() {
@@ -84,6 +85,7 @@ private fun EditorHome() {
     var trimEnd by remember { mutableLongStateOf(0L) }
     var exporting by remember { mutableStateOf(false) }
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
+    var previewResizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     var previewVolume by remember { mutableFloatStateOf(1f) }
     var previewMuted by remember { mutableStateOf(false) }
     var backgroundAudioVolume by remember { mutableFloatStateOf(0.7f) }
@@ -329,8 +331,8 @@ private fun EditorHome() {
                     if (player != null) {
                         AndroidView(
                             modifier = Modifier.fillMaxSize(),
-                            factory = { PlayerView(it).apply { this.player = player; useController = true } },
-                            update = { it.player = player }
+                            factory = { PlayerView(it).apply { this.player = player; useController = true; resizeMode = previewResizeMode } },
+                            update = { it.player = player; it.resizeMode = previewResizeMode }
                         )
                     } else {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -392,6 +394,16 @@ private fun EditorHome() {
                         label = { Text("${speed}x", fontSize = 10.sp) },
                         modifier = Modifier.weight(1f)
                     )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Frame", color = Color.LightGray, fontSize = 11.sp)
+                listOf("Fit" to AspectRatioFrameLayout.RESIZE_MODE_FIT, "Zoom" to AspectRatioFrameLayout.RESIZE_MODE_ZOOM, "Stretch" to AspectRatioFrameLayout.RESIZE_MODE_FILL).forEach { (label, mode) ->
+                    FilterChip(selected = previewResizeMode == mode, onClick = { previewResizeMode = mode }, label = { Text(label, fontSize = 10.sp) })
                 }
             }
             Row(
