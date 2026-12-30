@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaCodecList
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
@@ -53,7 +54,8 @@ class AiVideoEnhancer(private val context: Context) {
             val height = firstFrame.height and -2
             require(width >= 2 && height >= 2) { "Unsupported video dimensions" }
 
-            val scaledFirst = prepareAiFrame(firstFrame, width, height)
+            upscaler = RealEsrganUpscaler(context)
+            val scaledFirst = prepareAiFrame(firstFrame, width, height, upscaler!!)
             firstFrame.recycle()
             firstFrame = null
 
@@ -105,7 +107,7 @@ class AiVideoEnhancer(private val context: Context) {
                                     MediaMetadataRetriever.OPTION_CLOSEST
                                 ) ?: error("Could not decode video frame ${frameIndex + 1}")
                             }
-                            val aiFrame = if (frameIndex == 0L) frame else prepareAiFrame(frame, width, height)
+                            val aiFrame = if (frameIndex == 0L) frame else prepareAiFrame(frame, width, height, upscaler!!)
                             if (frameIndex != 0L) frame.recycle()
                             val yuv = bitmapToYuv(aiFrame, colorFormat)
                             aiFrame.recycle()
@@ -186,7 +188,7 @@ class AiVideoEnhancer(private val context: Context) {
         }
     }
 
-    private fun prepareAiFrame(frame: Bitmap, outputWidth: Int, outputHeight: Int): Bitmap {
+    private fun prepareAiFrame(frame: Bitmap, outputWidth: Int, outputHeight: Int, engine: RealEsrganUpscaler): Bitmap {
         val scale = min(512f / frame.width, 512f / frame.height).coerceAtMost(1f)
         val inputWidth = (frame.width * scale).toInt().coerceAtLeast(1)
         val inputHeight = (frame.height * scale).toInt().coerceAtLeast(1)
@@ -195,10 +197,10 @@ class AiVideoEnhancer(private val context: Context) {
         } else {
             Bitmap.createScaledBitmap(frame, inputWidth, inputHeight, true)
         }
-        val enhanced = RealEsrganUpscaler(context).use { it.upscale(input) }
+        val enhanced = engine.upscale(input)
         if (input !== frame) input.recycle()
         val output = Bitmap.createScaledBitmap(enhanced, outputWidth, outputHeight, true)
-        enhanced.recycle()
+        if (output !== enhanced) enhanced.recycle()
         return output
     }
 
