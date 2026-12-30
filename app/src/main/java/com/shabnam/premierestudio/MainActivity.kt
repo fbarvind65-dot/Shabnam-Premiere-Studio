@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.net.Uri
+import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
@@ -65,6 +66,14 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
+
+private data class TimelineVideoClip(
+    val id: String = UUID.randomUUID().toString(),
+    val uri: Uri,
+    val startMs: Long,
+    val endMs: Long
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -84,6 +93,8 @@ class MainActivity : ComponentActivity() {
 private fun EditorHome() {
     val context = LocalContext.current
     val videoUris = remember { mutableStateListOf<Uri>() }
+    val videoSegments = remember { mutableStateListOf<TimelineVideoClip>() }
+    var selectedSegmentId by remember { mutableStateOf<String?>(null) }
     val audioUris = remember { mutableStateListOf<Uri>() }
     var selectedAudio by remember { mutableStateOf<Uri?>(null) }
     val imageUris = remember { mutableStateListOf<Uri>() }
@@ -124,8 +135,33 @@ private fun EditorHome() {
     val titleAlignments = listOf(Alignment.TopStart, Alignment.TopCenter, Alignment.TopEnd, Alignment.CenterStart, Alignment.Center, Alignment.CenterEnd, Alignment.BottomStart, Alignment.BottomCenter, Alignment.BottomEnd)
     val titleStyles = listOf("Bold", "Normal", "Italic")
     val titleColors = listOf(android.graphics.Color.WHITE, android.graphics.Color.YELLOW, android.graphics.Color.CYAN, android.graphics.Color.RED, android.graphics.Color.GREEN)
-    var lastDeletedVideo by remember { mutableStateOf<Pair<Int, Uri>?>(null) }
+    var lastDeletedVideo by remember { mutableStateOf<Pair<Int, TimelineVideoClip>?>(null) }
     var exportMessage by remember { mutableStateOf("Select a video clip to edit") }
+
+    fun loadSegmentDuration(clip: TimelineVideoClip) {
+        editorScope.launch {
+            val mediaDuration = withContext(Dispatchers.IO) {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(context, clip.uri)
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                } finally {
+                    runCatching { retriever.release() }
+                }
+            }
+            if (mediaDuration > clip.startMs) {
+                val index = videoSegments.indexOfFirst { it.id == clip.id }
+                if (index >= 0 && videoSegments[index].endMs <= videoSegments[index].startMs) {
+                    videoSegments[index] = videoSegments[index].copy(endMs = mediaDuration)
+                    if (selectedSegmentId == clip.id) {
+                        durationMs = mediaDuration
+                        trimStart = clip.startMs
+                        trimEnd = mediaDuration
+                    }
+                }
+            }
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -139,7 +175,13 @@ private fun EditorHome() {
             when (context.contentResolver.getType(uri)?.substringBefore('/') ?: "") {
                 "video" -> if (uri !in videoUris) {
                     videoUris.add(uri)
-                    if (selectedVideo == null) selectedVideo = uri
+                    val clip = TimelineVideoClip(uri = uri, startMs = 0L, endMs = 0L)
+                    videoSegments.add(clip)
+                    if (selectedVideo == null) {
+                        selectedVideo = uri
+                        selectedSegmentId = clip.id
+                    }
+                    loadSegmentDuration(clip)
                 }
                 "audio" -> if (uri !in audioUris) {
                     audioUris.add(uri)
@@ -160,8 +202,19 @@ private fun EditorHome() {
             try {
                 val project = JSONObject().apply {
                     put("format", "shabnam-premiere-project")
-                    put("version", 1)
+                    put("version", 2)
                     put("videos", JSONArray().apply { videoUris.forEach { put(it.toString()) } })
+                    put("videoSegments", JSONArray().apply {
+                        videoSegments.forEach { clip ->
+                            put(JSONObject().apply {
+                                put("id", clip.id)
+                                put("uri", clip.uri.toString())
+                                put("startMs", clip.startMs)
+                                put("endMs", clip.endMs)
+                            })
+                        }
+                    })
+                    put("selectedSegmentId", selectedSegmentId ?: JSONObject.NULL)
                     put("audios", JSONArray().apply { audioUris.forEach { put(it.toString()) } })
                     put("images", JSONArray().apply { imageUris.forEach { put(it.toString()) } })
                     put("selectedVideo", selectedVideo?.toString() ?: JSONObject.NULL)
@@ -215,10 +268,34 @@ private fun EditorHome() {
                     }
                 }
                 videoUris.clear(); videoUris.addAll(readUris("videos"))
+                videoSegments.clear()
+                val savedSegments = project.optJSONArray("videoSegments")
+                if (savedSegments != null) {
+                    for (index in 0 until savedSegments.length()) {
+                        val item = savedSegments.optJSONObject(index) ?: continue
+                        val clipUri = runCatching { Uri.parse(item.getString("uri")) }.getOrNull() ?: continue
+                        if (clipUri !in videoUris) continue
+                        videoSegments.add(TimelineVideoClip(
+                            id = item.optString("id").ifBlank { UUID.randomUUID().toString() },
+                            uri = clipUri,
+                            startMs = item.optLong("startMs", 0L).coerceAtLeast(0L),
+                            endMs = item.optLong("endMs", 0L).coerceAtLeast(0L)
+                        ))
+                    }
+                } else {
+                    videoUris.forEach { clipUri ->
+                        videoSegments.add(TimelineVideoClip(uri = clipUri, startMs = 0L, endMs = 0L))
+                    }
+                }
+                selectedSegmentId = project.optString("selectedSegmentId")
+                    .takeIf { candidate -> candidate.isNotBlank() && candidate != "null" && videoSegments.any { it.id == candidate } }
+                    ?: videoSegments.firstOrNull()?.id
                 audioUris.clear(); audioUris.addAll(readUris("audios"))
                 imageUris.clear(); imageUris.addAll(readUris("images"))
-                selectedVideo = project.optString("selectedVideo").takeIf { it.isNotBlank() && it != "null" }?.let(Uri::parse)
-                    ?.takeIf { it in videoUris } ?: videoUris.firstOrNull()
+                val requestedVideo = project.optString("selectedVideo").takeIf { it.isNotBlank() && it != "null" }?.let(Uri::parse)
+                selectedVideo = videoSegments.firstOrNull { it.id == selectedSegmentId }?.uri
+                    ?: requestedVideo?.takeIf { it in videoUris } ?: videoSegments.firstOrNull()?.uri
+                videoSegments.filter { it.endMs <= it.startMs }.forEach { loadSegmentDuration(it) }
                 selectedAudio = project.optString("selectedAudio").takeIf { it.isNotBlank() && it != "null" }?.let(Uri::parse)
                     ?.takeIf { it in audioUris } ?: audioUris.firstOrNull()
                 selectedImage = project.optString("selectedImage").takeIf { it.isNotBlank() && it != "null" }?.let(Uri::parse)
@@ -275,6 +352,54 @@ private fun EditorHome() {
         }
     }
     var audioPreviewPlaying by remember { mutableStateOf(false) }
+
+    fun selectTimelineClip(clip: TimelineVideoClip) {
+        val sameSource = selectedVideo == clip.uri
+        player?.pause()
+        selectedSegmentId = clip.id
+        selectedVideo = clip.uri
+        trimStart = clip.startMs
+        trimEnd = clip.endMs
+        positionMs = clip.startMs
+        if (sameSource) {
+            durationMs = player?.duration?.takeIf { it > 0L } ?: durationMs
+            player?.seekTo(clip.startMs)
+        } else {
+            durationMs = 0L
+        }
+    }
+
+    fun updateSelectedSegmentRange(startMs: Long, endMs: Long) {
+        val index = videoSegments.indexOfFirst { it.id == selectedSegmentId }
+        if (index >= 0 && endMs > startMs) {
+            val current = videoSegments[index]
+            videoSegments[index] = current.copy(startMs = startMs, endMs = endMs)
+        }
+        trimStart = startMs
+        trimEnd = endMs
+    }
+
+    fun splitSelectedClipAtPlayhead() {
+        val index = videoSegments.indexOfFirst { it.id == selectedSegmentId }
+        val clip = videoSegments.getOrNull(index)
+        val cutPosition = player?.currentPosition?.coerceAtLeast(0L) ?: positionMs
+        if (clip == null || clip.endMs <= clip.startMs ||
+            cutPosition <= clip.startMs || cutPosition >= clip.endMs) {
+            Toast.makeText(context, "Playhead ko selected clip ke beech mein rakhein", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val left = clip.copy(endMs = cutPosition)
+        val right = TimelineVideoClip(uri = clip.uri, startMs = cutPosition, endMs = clip.endMs)
+        videoSegments[index] = left
+        videoSegments.add(index + 1, right)
+        selectedSegmentId = right.id
+        trimStart = right.startMs
+        trimEnd = right.endMs
+        positionMs = cutPosition
+        player?.pause()
+        player?.seekTo(cutPosition)
+        Toast.makeText(context, "Razor split: 2 independent timeline clips", Toast.LENGTH_SHORT).show()
+    }
     DisposableEffect(audioPlayer) {
         onDispose {
             audioPlayer?.release()
@@ -287,8 +412,20 @@ private fun EditorHome() {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_READY) {
                     durationMs = player?.duration?.coerceAtLeast(0L) ?: 0L
-                    trimStart = trimStart.coerceIn(0L, (durationMs - 1L).coerceAtLeast(0L))
-                    trimEnd = if (trimEnd <= trimStart || trimEnd > durationMs) durationMs else trimEnd
+                    val activeIndex = videoSegments.indexOfFirst { it.id == selectedSegmentId }
+                    val activeClip = videoSegments.getOrNull(activeIndex)
+                    if (activeClip != null) {
+                        val start = activeClip.startMs.coerceIn(0L, (durationMs - 1L).coerceAtLeast(0L))
+                        val end = activeClip.endMs.takeIf { it > start && it <= durationMs } ?: durationMs
+                        if (activeClip.endMs != end) videoSegments[activeIndex] = activeClip.copy(endMs = end)
+                        trimStart = start
+                        trimEnd = end
+                        positionMs = start
+                        player?.seekTo(start)
+                    } else {
+                        trimStart = trimStart.coerceIn(0L, (durationMs - 1L).coerceAtLeast(0L))
+                        trimEnd = if (trimEnd <= trimStart || trimEnd > durationMs) durationMs else trimEnd
+                    }
                 }
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -308,7 +445,15 @@ private fun EditorHome() {
         activePlayer.volume = if (previewMuted) 0f else previewVolume
         while (true) {
             if (activePlayer.isPlaying) {
-                positionMs = activePlayer.currentPosition.coerceAtLeast(0L)
+                val clip = videoSegments.firstOrNull { it.id == selectedSegmentId }
+                val current = activePlayer.currentPosition.coerceAtLeast(0L)
+                if (clip != null && clip.endMs > clip.startMs && current >= clip.endMs) {
+                    activePlayer.pause()
+                    activePlayer.seekTo(clip.startMs)
+                    positionMs = clip.startMs
+                } else {
+                    positionMs = current
+                }
             }
             kotlinx.coroutines.delay(200)
         }
@@ -349,23 +494,18 @@ private fun EditorHome() {
     }
 
     fun exportTrim() {
-        val uri = selectedVideo ?: return
-        val total = durationMs
-        if (total <= 0L || trimEnd <= trimStart || trimEnd > total) {
-            Toast.makeText(context, "Valid trim range select karein", Toast.LENGTH_SHORT).show()
+        if (selectedVideo == null || videoSegments.isEmpty()) return
+        if (videoSegments.any { it.endMs <= it.startMs }) {
+            Toast.makeText(context, "Video duration load ho rahi hai. Thodi der baad export karein.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val activeClip = videoSegments.firstOrNull { it.id == selectedSegmentId }
+        if (activeClip == null || trimEnd <= trimStart || trimStart < 0L || trimEnd > durationMs) {
+            Toast.makeText(context, "Valid timeline clip range select karein", Toast.LENGTH_SHORT).show()
             return
         }
         val outputDir = context.getExternalFilesDir(null) ?: context.filesDir
         val output = File(outputDir, "Shabnam_Edit_${System.currentTimeMillis()}.mp4")
-        val clipped = MediaItem.Builder()
-            .setUri(uri)
-            .setClippingConfiguration(
-                MediaItem.ClippingConfiguration.Builder()
-                    .setStartPositionMs(trimStart)
-                    .setEndPositionMs(trimEnd)
-                    .build()
-            ).build()
-        val editedBuilder = EditedMediaItem.Builder(clipped)
         val exportWidth = player?.videoSize?.width?.takeIf { it > 0 } ?: 1080
         val sourceHeight = player?.videoSize?.height?.takeIf { it > 0 } ?: 1920
         val targetHeight = exportHeight
@@ -437,29 +577,21 @@ private fun EditorHome() {
         }
         if (bitmapOverlays.isNotEmpty()) exportVideoEffects.add(OverlayEffect(bitmapOverlays))
         exportVideoEffects.add(Presentation.createForHeight(targetHeight))
-        editedBuilder.setEffects(Effects(emptyList(), exportVideoEffects))
-        val edited = editedBuilder.build()
-        // Export every imported audio layer as its own concurrent Media3 sequence.
+        // Build one clipped Media3 item for every independent timeline segment.
         val audioLayersToMix = audioUris.toList()
-        // Export every video clip in timeline order. Only the selected clip uses the trim range.
         val videoSequenceBuilder = EditedMediaItemSequence.Builder()
-        videoUris.forEach { clipUri ->
-            val timelineItem = if (clipUri == uri) {
-                edited
-            } else {
-                val effects = mutableListOf<androidx.media3.common.Effect>()
-                if (qualityEnhanceEnabled) {
-                    effects.add(Contrast(qualityEnhanceStrength * 0.35f))
-                    effects.add(HslAdjustment.Builder()
-                        .adjustSaturation(qualityEnhanceStrength * 25f)
-                        .adjustLightness(qualityEnhanceStrength * 5f)
-                        .build())
-                }
-                effects.add(Presentation.createForHeight(exportHeight))
-                EditedMediaItem.Builder(MediaItem.fromUri(clipUri))
-                    .setEffects(Effects(emptyList(), effects))
-                    .build()
-            }
+        videoSegments.toList().forEach { clip ->
+            val clippedItem = MediaItem.Builder()
+                .setUri(clip.uri)
+                .setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder()
+                        .setStartPositionMs(clip.startMs)
+                        .setEndPositionMs(clip.endMs)
+                        .build()
+                ).build()
+            val timelineItem = EditedMediaItem.Builder(clippedItem)
+                .setEffects(Effects(emptyList(), exportVideoEffects.toMutableList()))
+                .build()
             videoSequenceBuilder.addItem(timelineItem)
         }
         val videoSequence = videoSequenceBuilder.build()
@@ -597,9 +729,9 @@ private fun EditorHome() {
                         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("◀|", color = Color.White, fontSize = 25.sp,
                             modifier = Modifier.clickable {
-                                val index = videoUris.indexOf(selectedVideo)
-                                if (index > 0) { selectedVideo = videoUris[index - 1]; positionMs = 0L; durationMs = 0L; trimStart = 0L; trimEnd = 0L }
-                                else player?.seekTo(0L)
+                                val index = videoSegments.indexOfFirst { it.id == selectedSegmentId }
+                                if (index > 0) selectTimelineClip(videoSegments[index - 1])
+                                else player?.seekTo(trimStart)
                             })
                         Text("↶ 5", color = Color.White, fontSize = 21.sp,
                             modifier = Modifier.clickable { player?.let { it.seekTo((it.currentPosition - 5_000L).coerceAtLeast(0L)) } })
@@ -611,15 +743,15 @@ private fun EditorHome() {
                             modifier = Modifier.clickable { player?.let { it.seekTo((it.currentPosition + 15_000L).coerceAtMost(it.duration.coerceAtLeast(0L))) } })
                         Text("|▶", color = Color.Gray, fontSize = 25.sp,
                             modifier = Modifier.clickable {
-                                val index = videoUris.indexOf(selectedVideo)
-                                if (index >= 0 && index < videoUris.lastIndex) { selectedVideo = videoUris[index + 1]; positionMs = 0L; durationMs = 0L; trimStart = 0L; trimEnd = 0L }
-                                else player?.let { it.seekTo(it.duration.coerceAtLeast(0L)) }
+                                val index = videoSegments.indexOfFirst { it.id == selectedSegmentId }
+                                if (index >= 0 && index < videoSegments.lastIndex) selectTimelineClip(videoSegments[index + 1])
+                                else player?.seekTo(trimEnd)
                             })
                     }
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x99000000)).padding(horizontal = 14.dp, vertical = 5.dp)) {
-                        Slider(value = positionMs.coerceIn(0L, durationMs.coerceAtLeast(0L)).toFloat(),
-                            onValueChange = { positionMs = it.toLong(); player?.seekTo(positionMs) },
-                            valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(), enabled = player != null && durationMs > 0L)
+                        Slider(value = positionMs.coerceIn(trimStart, trimEnd.coerceAtLeast(trimStart)).toFloat(),
+                            onValueChange = { positionMs = it.toLong().coerceIn(trimStart, trimEnd); player?.seekTo(positionMs) },
+                            valueRange = trimStart.toFloat()..trimEnd.coerceAtLeast(trimStart + 1L).toFloat(), enabled = player != null && durationMs > 0L && selectedSegmentId != null)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(String.format("%02d:%02d", positionMs / 60000, (positionMs / 1000) % 60), color = Color.White, fontSize = 12.sp)
                             Text(String.format("%02d:%02d", durationMs / 60000, (durationMs / 1000) % 60), color = Color.LightGray, fontSize = 12.sp)
@@ -642,10 +774,14 @@ private fun EditorHome() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("V1", color = Color.LightGray, modifier = Modifier.width(28.dp), fontSize = 11.sp)
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    videoUris.forEachIndexed { index, uri ->
-                        Box(Modifier.width(104.dp).height(56.dp).background(if (uri == selectedVideo) Color(0xFF168D88) else Color(0xFF343640), RoundedCornerShape(4.dp))
-                            .clickable { selectedVideo = uri; durationMs = 0L; positionMs = 0L; trimStart = 0L; trimEnd = 0L }, contentAlignment = Alignment.Center) {
-                            Text("VIDEO ${index + 1}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    videoSegments.forEachIndexed { index, clip ->
+                        val selected = clip.id == selectedSegmentId
+                        Box(Modifier.width(120.dp).height(56.dp).background(if (selected) Color(0xFF168D88) else Color(0xFF343640), RoundedCornerShape(4.dp))
+                            .clickable { selectTimelineClip(clip) }, contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("CLIP ${index + 1}", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text("${clip.startMs / 1000}s–${clip.endMs / 1000}s", color = Color(0xFFD4E8E6), fontSize = 9.sp)
+                            }
                         }
                     }
                     Box(Modifier.size(54.dp, 56.dp).background(Color(0xFF343640), RoundedCornerShape(4.dp)).clickable { picker.launch(arrayOf("video/*")) },
@@ -774,22 +910,16 @@ private fun EditorHome() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("V1", color = Color.LightGray, modifier = Modifier.width(28.dp), fontSize = 11.sp)
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    videoUris.forEachIndexed { index, uri ->
-                        val selected = uri == selectedVideo
+                    videoSegments.forEachIndexed { index, clip ->
+                        val selected = clip.id == selectedSegmentId
                         Box(
-                            Modifier.width(86.dp).height(40.dp)
+                            Modifier.width(100.dp).height(40.dp)
                                 .background(if (selected) Color(0xFF8D80F5) else Color(0xFF35466F), RoundedCornerShape(6.dp))
-                                .clickable {
-                                    selectedVideo = uri
-                                    durationMs = 0L
-                                    positionMs = 0L
-                                    trimStart = 0L
-                                    trimEnd = 0L
-                                }.padding(5.dp),
+                                .clickable { selectTimelineClip(clip) }.padding(5.dp),
                             contentAlignment = Alignment.Center
-                        ) { Text("Video ${index + 1}", color = Color.White, fontSize = 10.sp) }
+                        ) { Text("Clip ${index + 1} • ${clip.startMs / 1000}-${clip.endMs / 1000}s", color = Color.White, fontSize = 9.sp) }
                     }
-                    if (videoUris.isEmpty()) Text("Empty", color = Color.Gray, fontSize = 11.sp)
+                    if (videoSegments.isEmpty()) Text("Empty", color = Color.Gray, fontSize = 11.sp)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1000,40 +1130,47 @@ private fun EditorHome() {
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
                     onClick = {
-                        val i = videoUris.indexOf(selectedVideo)
+                        val i = videoSegments.indexOfFirst { it.id == selectedSegmentId }
                         if (i > 0) {
-                            val item = videoUris.removeAt(i)
-                            videoUris.add(i - 1, item)
+                            val item = videoSegments.removeAt(i)
+                            videoSegments.add(i - 1, item)
                         }
-                    }, enabled = videoUris.indexOf(selectedVideo) > 0, modifier = Modifier.weight(1f)
+                    }, enabled = videoSegments.indexOfFirst { it.id == selectedSegmentId } > 0, modifier = Modifier.weight(1f)
                 ) { Icon(Icons.Default.KeyboardArrowUp, null); Text("Move") }
                 OutlinedButton(
                     onClick = {
-                        val i = videoUris.indexOf(selectedVideo)
-                        if (i >= 0 && i < videoUris.lastIndex) {
-                            val item = videoUris.removeAt(i)
-                            videoUris.add(i + 1, item)
+                        val i = videoSegments.indexOfFirst { it.id == selectedSegmentId }
+                        if (i >= 0 && i < videoSegments.lastIndex) {
+                            val item = videoSegments.removeAt(i)
+                            videoSegments.add(i + 1, item)
                         }
-                    }, enabled = videoUris.indexOf(selectedVideo) in 0 until (videoUris.size - 1), modifier = Modifier.weight(1f)
+                    }, enabled = videoSegments.indexOfFirst { it.id == selectedSegmentId } in 0 until videoSegments.size - 1, modifier = Modifier.weight(1f)
                 ) { Icon(Icons.Default.KeyboardArrowDown, null); Text("Move") }
                 OutlinedButton(
                     onClick = {
-                        selectedVideo?.let { clip ->
-                            val index = videoUris.indexOf(clip)
-                            if (index >= 0) {
-                                lastDeletedVideo = index to clip
-                                videoUris.removeAt(index)
-                                selectedVideo = videoUris.firstOrNull()
+                        val index = videoSegments.indexOfFirst { it.id == selectedSegmentId }
+                        if (index >= 0) {
+                            val removed = videoSegments.removeAt(index)
+                            lastDeletedVideo = index to removed
+                            val next = videoSegments.getOrNull(index.coerceAtMost(videoSegments.lastIndex))
+                                ?: videoSegments.lastOrNull()
+                            if (next != null) selectTimelineClip(next) else {
+                                selectedSegmentId = null
+                                selectedVideo = null
+                                durationMs = 0L
+                                positionMs = 0L
+                                trimStart = 0L
+                                trimEnd = 0L
                             }
                         }
-                    }, enabled = selectedVideo != null, modifier = Modifier.weight(1f)
+                    }, enabled = selectedSegmentId != null, modifier = Modifier.weight(1f)
                 ) { Icon(Icons.Default.Delete, null); Text("Delete") }
             }
             OutlinedButton(
                 onClick = {
                     lastDeletedVideo?.let { (index, clip) ->
-                        videoUris.add(index.coerceIn(0, videoUris.size), clip)
-                        selectedVideo = clip
+                        videoSegments.add(index.coerceIn(0, videoSegments.size), clip)
+                        selectTimelineClip(clip)
                         lastDeletedVideo = null
                     }
                 },
@@ -1057,12 +1194,25 @@ private fun EditorHome() {
                 }
             }
             Text("Selected resolution: ${exportHeight}p • Aspect ratio preserved", color = Color.Gray, fontSize = 10.sp)
-            Text("TRIM SELECTED VIDEO", color = Color(0xFFB8B9C5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text("Start: ${trimStart / 1000}s  •  End: ${trimEnd / 1000}s  •  Duration: ${durationMs / 1000}s", color = Color.LightGray, fontSize = 11.sp)
+            Text("RAZOR / SPLIT", color = Color(0xFFB8B9C5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("Playhead: ${positionMs / 1000}s • Selected clip: ${trimStart / 1000}s–${trimEnd / 1000}s", color = Color.LightGray, fontSize = 11.sp)
+            OutlinedButton(
+                onClick = { splitSelectedClipAtPlayhead() },
+                enabled = selectedSegmentId != null && positionMs > trimStart && positionMs < trimEnd && !exporting,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("✂  Razor Split at Playhead") }
+            Text("TRIM SELECTED TIMELINE CLIP", color = Color(0xFFB8B9C5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("Start: ${trimStart / 1000}s  •  End: ${trimEnd / 1000}s  •  Source duration: ${durationMs / 1000}s", color = Color.LightGray, fontSize = 11.sp)
             Text("Trim start", color = Color.Gray, fontSize = 10.sp)
-            Slider(value = if (durationMs > 0) trimStart.toFloat() else 0f, onValueChange = { trimStart = it.toLong().coerceAtMost((trimEnd - 1).coerceAtLeast(0L)) }, valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(), enabled = durationMs > 1L)
+            Slider(value = if (durationMs > 0) trimStart.toFloat() else 0f, onValueChange = {
+                val newStart = it.toLong().coerceAtMost((trimEnd - 1).coerceAtLeast(0L))
+                updateSelectedSegmentRange(newStart, trimEnd)
+            }, valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(), enabled = durationMs > 1L && selectedSegmentId != null)
             Text("Trim end", color = Color.Gray, fontSize = 10.sp)
-            Slider(value = if (durationMs > 0) trimEnd.toFloat() else 0f, onValueChange = { trimEnd = it.toLong().coerceAtLeast(trimStart + 1).coerceAtMost(durationMs) }, valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(), enabled = durationMs > 1L)
+            Slider(value = if (durationMs > 0) trimEnd.toFloat() else 0f, onValueChange = {
+                val newEnd = it.toLong().coerceAtLeast(trimStart + 1).coerceAtMost(durationMs)
+                updateSelectedSegmentRange(trimStart, newEnd)
+            }, valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(), enabled = durationMs > 1L && selectedSegmentId != null)
             Button(onClick = { exportTrim() }, enabled = selectedVideo != null && durationMs > 1L && !exporting, modifier = Modifier.fillMaxWidth()) {
                 Text(if (exporting) "Exporting..." else "Export trimmed video")
             }
