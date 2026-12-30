@@ -626,12 +626,22 @@ private fun EditorHome() {
                     }
                 }
             }
-            listOf("V2" to "Add upper video layer", "A1" to "Add audio track", "A2" to "Add secondary audio", "G1" to "Add graphic layer").forEach { (track, hint) ->
-                Row(Modifier.fillMaxWidth().height(36.dp).padding(vertical = 2.dp).background(Color(0xFF20232B), RoundedCornerShape(5.dp)).clickable {
-                    when (track) { "A1", "A2" -> picker.launch(arrayOf("audio/*")); "V2" -> picker.launch(arrayOf("video/*")); else -> picker.launch(arrayOf("image/*")) }
-                }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(track, color = Color(0xFF9B91FF), fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.width(28.dp))
-                    Text(hint, color = Color.LightGray, fontSize = 11.sp)
+            Row(Modifier.fillMaxWidth().height(38.dp).padding(vertical = 2.dp).background(Color(0xFF20232B), RoundedCornerShape(5.dp)).clickable { picker.launch(arrayOf("audio/*")) }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("A1", color = Color(0xFF9B91FF), fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.width(28.dp))
+                if (audioUris.isEmpty()) Text("Add audio clip", color = Color.LightGray, fontSize = 11.sp)
+                else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    audioUris.forEachIndexed { index, uri ->
+                        FilterChip(selected = selectedAudio == uri, onClick = { selectedAudio = uri }, label = { Text("Audio ${index + 1}", fontSize = 10.sp) })
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().height(38.dp).padding(vertical = 2.dp).background(Color(0xFF20232B), RoundedCornerShape(5.dp)).clickable { picker.launch(arrayOf("image/*")) }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("G1", color = Color(0xFF9B91FF), fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.width(28.dp))
+                if (imageUris.isEmpty()) Text("Add graphic / still image", color = Color.LightGray, fontSize = 11.sp)
+                else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    imageUris.forEachIndexed { index, uri ->
+                        FilterChip(selected = selectedImage == uri, onClick = { selectedImage = uri }, label = { Text("Graphic ${index + 1}", fontSize = 10.sp) })
+                    }
                 }
             }
             Text("EDITING TOOLS", color = Color(0xFFB8B9C5), fontSize = 10.sp, fontWeight = FontWeight.Bold)
