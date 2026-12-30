@@ -1,7 +1,10 @@
 package com.shabnam.premierestudio
 
+import android.content.ContentValues
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -116,6 +119,32 @@ private fun EditorHome() {
         }
     }
 
+    fun saveExportToGallery(file: File): String {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Video.Media.DISPLAY_NAME, file.name)
+                put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Shabnam Premiere Studio")
+                put(MediaStore.Video.Media.IS_PENDING, 1)
+            }
+            val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            val uri = context.contentResolver.insert(collection, values)
+                ?: throw IllegalStateException("Gallery entry create nahi hua")
+            try {
+                context.contentResolver.openOutputStream(uri)?.use { output ->
+                    file.inputStream().use { input -> input.copyTo(output) }
+                } ?: throw IllegalStateException("Gallery file open nahi hua")
+                val ready = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
+                context.contentResolver.update(uri, ready, null, null)
+                return uri.toString()
+            } catch (error: Exception) {
+                context.contentResolver.delete(uri, null, null)
+                throw error
+            }
+        }
+        return file.absolutePath
+    }
+
     fun exportTrim() {
         val uri = selectedVideo ?: return
         val total = durationMs
@@ -140,8 +169,14 @@ private fun EditorHome() {
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: androidx.media3.transformer.Composition, exportResult: ExportResult) {
                     exporting = false
-                    exportMessage = "Export complete: " + output.name
-                    Toast.makeText(context, "Export saved in app storage", Toast.LENGTH_LONG).show()
+                    try {
+                        saveExportToGallery(output)
+                        exportMessage = "Saved to Gallery / Movies / Shabnam Premiere Studio: " + output.name
+                        Toast.makeText(context, "Video Gallery mein save ho gaya", Toast.LENGTH_LONG).show()
+                    } catch (error: Exception) {
+                        exportMessage = "Export ready in app storage; Gallery copy failed: " + (error.message ?: "Unknown error")
+                        Toast.makeText(context, "Gallery mein save nahi hua", Toast.LENGTH_LONG).show()
+                    }
                 }
                 override fun onError(
                     composition: androidx.media3.transformer.Composition,
@@ -256,7 +291,7 @@ private fun EditorHome() {
                 Text(if (exporting) "Exporting..." else "Export trimmed video")
             }
             Text(exportMessage, color = Color.Gray, fontSize = 10.sp)
-            Text("Local editing • 30 FPS project", color = Color(0xFF55D6C2), fontSize = 10.sp)
+            Text("Local editing • Gallery export • 30 FPS project", color = Color(0xFF55D6C2), fontSize = 10.sp)
         }
     }
 }
