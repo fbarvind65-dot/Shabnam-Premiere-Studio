@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -96,6 +97,8 @@ private fun EditorHome() {
     var titleSizeSp by remember { mutableFloatStateOf(32f) }
     var titleColorIndex by remember { mutableIntStateOf(0) }
     var titleBackgroundEnabled by remember { mutableStateOf(true) }
+    var titleStyleIndex by remember { mutableIntStateOf(0) }
+    val titleStyles = listOf("Bold", "Normal", "Italic")
     val titleColors = listOf(android.graphics.Color.WHITE, android.graphics.Color.YELLOW, android.graphics.Color.CYAN, android.graphics.Color.RED, android.graphics.Color.GREEN)
     var lastDeletedVideo by remember { mutableStateOf<Pair<Int, Uri>?>(null) }
     var exportMessage by remember { mutableStateOf("Select a video clip to edit") }
@@ -225,7 +228,7 @@ private fun EditorHome() {
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = titleColors[titleColorIndex]
                 textSize = titleSizeSp * 2f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                typeface = when (titleStyleIndex) { 1 -> Typeface.create(Typeface.DEFAULT, Typeface.NORMAL); 2 -> Typeface.create(Typeface.DEFAULT, Typeface.ITALIC); else -> Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
                 textAlign = Paint.Align.CENTER
                 setShadowLayer(5f, 2f, 2f, android.graphics.Color.BLACK)
             }
@@ -365,7 +368,8 @@ private fun EditorHome() {
                             text = titleText,
                             color = Color(titleColors[titleColorIndex]),
                             fontSize = titleSizeSp.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = if (titleStyleIndex == 1) FontWeight.Normal else FontWeight.Bold,
+                            fontStyle = if (titleStyleIndex == 2) FontStyle.Italic else FontStyle.Normal,
                             modifier = Modifier.align(Alignment.BottomCenter)
                                 .padding(bottom = 48.dp)
                                 .then(if (titleBackgroundEnabled) Modifier.background(Color(0x99000000), RoundedCornerShape(8.dp)) else Modifier)
@@ -448,7 +452,7 @@ private fun EditorHome() {
                 Text("Title background", color = Color.LightGray, fontSize = 10.sp, modifier = Modifier.weight(1f))
                 FilterChip(selected = titleBackgroundEnabled, onClick = { titleBackgroundEnabled = !titleBackgroundEnabled }, label = { Text(if (titleBackgroundEnabled) "ON" else "OFF") })
             }
-            Text("Title overlay style", color = Color.LightGray, fontSize = 10.sp)
+            Text("Title color", color = Color.LightGray, fontSize = 10.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 listOf("White", "Yellow", "Cyan", "Red", "Green").forEachIndexed { index, name ->
                     FilterChip(selected = titleColorIndex == index, onClick = { titleColorIndex = index }, label = { Text(name, fontSize = 9.sp) })
@@ -456,7 +460,13 @@ private fun EditorHome() {
             }
             Text("Title size: ${titleSizeSp.toInt()} sp", color = Color.Gray, fontSize = 10.sp)
             Slider(value = titleSizeSp, onValueChange = { titleSizeSp = it }, valueRange = 18f..56f)
-            Text("Title style is included in exported video.", color = Color.Gray, fontSize = 10.sp)
+            Text("Font style", color = Color.LightGray, fontSize = 10.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                titleStyles.forEachIndexed { index, style ->
+                    FilterChip(selected = titleStyleIndex == index, onClick = { titleStyleIndex = index }, label = { Text(style, fontSize = 10.sp) })
+                }
+            }
+            Text("Title color, size, background and font style are included in export.", color = Color.Gray, fontSize = 10.sp)
             Spacer(Modifier.height(8.dp))
             Text("TIMELINE • Tap a clip to select", color = Color(0xFFB8B9C5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
