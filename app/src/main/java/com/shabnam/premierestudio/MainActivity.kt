@@ -143,8 +143,10 @@ private fun EditorHome() {
             val mediaDuration = withContext(Dispatchers.IO) {
                 val retriever = MediaMetadataRetriever()
                 try {
-                    retriever.setDataSource(context, clip.uri)
-                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                    runCatching {
+                        retriever.setDataSource(context, clip.uri)
+                        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                    }.getOrDefault(0L)
                 } finally {
                     runCatching { retriever.release() }
                 }
@@ -439,7 +441,7 @@ private fun EditorHome() {
         }
     }
 
-    LaunchedEffect(player, playbackSpeed, previewVolume, previewMuted) {
+    LaunchedEffect(player, selectedSegmentId, playbackSpeed, previewVolume, previewMuted) {
         val activePlayer = player ?: return@LaunchedEffect
         activePlayer.setPlaybackSpeed(playbackSpeed)
         activePlayer.volume = if (previewMuted) 0f else previewVolume
