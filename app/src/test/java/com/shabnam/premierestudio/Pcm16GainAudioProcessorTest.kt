@@ -7,6 +7,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.mockito.Mockito.mock
 
 @OptIn(UnstableApi::class)
 class Pcm16GainAudioProcessorTest {
@@ -45,7 +46,7 @@ class Pcm16GainAudioProcessorTest {
 
 
 class TimelineVideoClipTest {
-    private val source = android.net.Uri.parse("content://media/external/video/42")
+    private val source = mock(android.net.Uri::class.java)
     private val clip = TimelineVideoClip(id = "original", uri = source, startMs = 1_000L, endMs = 9_000L)
 
     @Test
