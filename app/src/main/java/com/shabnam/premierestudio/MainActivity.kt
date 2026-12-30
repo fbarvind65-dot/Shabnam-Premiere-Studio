@@ -714,10 +714,19 @@ private fun EditorHome() {
                             update = { it.player = player; it.resizeMode = previewResizeMode; it.useController = false }
                         )
                     } else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Import video to start editing", color = Color.LightGray) }
-                    if (selectedImage != null) {
-                        AndroidView(modifier = Modifier.align(stickerAlignments[stickerPositionIndex]).padding(12.dp).size(stickerSizeDp.dp),
-                            factory = { viewContext -> ImageView(viewContext).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setImageURI(selectedImage) } },
-                            update = { it.setImageURI(selectedImage) })
+                    imageUris.forEachIndexed { overlayIndex, imageUri ->
+                        val overlayPosition = (stickerPositionIndex + overlayIndex) % stickerAlignments.size
+                        AndroidView(
+                            modifier = Modifier.align(stickerAlignments[overlayPosition])
+                                .padding(12.dp).size(stickerSizeDp.dp),
+                            factory = { viewContext ->
+                                ImageView(viewContext).apply {
+                                    scaleType = ImageView.ScaleType.FIT_CENTER
+                                    setImageURI(imageUri)
+                                }
+                            },
+                            update = { it.setImageURI(imageUri) }
+                        )
                     }
                     if (titleText.isNotBlank()) {
                         Text(text = titleText, color = Color(titleColors[titleColorIndex]).copy(alpha = titleOpacity), fontSize = titleSizeSp.sp,
