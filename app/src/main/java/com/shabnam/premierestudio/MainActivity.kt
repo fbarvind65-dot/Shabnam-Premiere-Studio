@@ -672,7 +672,8 @@ private fun EditorHome() {
     }
 
     Surface(Modifier.fillMaxSize(), color = Color(0xFF101116)) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 88.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("SHABNAM", color = Color(0xFF9B91FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -829,37 +830,7 @@ private fun EditorHome() {
                 }
             }
             Spacer(Modifier.height(8.dp))
-            NavigationBar(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = Color(0xFF202226),
-                contentColor = Color(0xFF55C8C0),
-                tonalElevation = 0.dp
-            ) {
-                listOf("Edit", "Audio", "Text", "Overlay", "Effects", "Captions").forEach { tab ->
-                    val tabIcon = when (tab) {
-                        "Edit" -> Icons.Default.ContentCut
-                        "Audio" -> Icons.Default.MusicNote
-                        "Text" -> Icons.Default.TextFields
-                        "Overlay" -> Icons.Default.Image
-                        "Effects" -> Icons.Default.AutoAwesome
-                        else -> Icons.Default.Subtitles
-                    }
-                    NavigationBarItem(
-                        selected = selectedToolTab == tab,
-                        onClick = { selectedToolTab = tab; showAdvancedControls = true },
-                        icon = { Icon(tabIcon, contentDescription = tab) },
-                        label = { Text(tab, fontSize = 9.sp, maxLines = 1) },
-                        alwaysShowLabel = true,
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color(0xFF55D6C2),
-                            selectedTextColor = Color(0xFF55D6C2),
-                            indicatorColor = Color(0xFF164C4A),
-                            unselectedIconColor = Color(0xFFB7BBC2),
-                            unselectedTextColor = Color(0xFFB7BBC2)
-                        )
-                    )
-                }
-            }
+
             if (showAdvancedControls) {
                 Text("${selectedToolTab.uppercase()} TOOLS", color = Color(0xFFB8B9C5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
 
@@ -1315,8 +1286,41 @@ private fun EditorHome() {
             }
             Text(exportMessage, color = Color.Gray, fontSize = 10.sp)
             Text("Local editing • Gallery export • 30 FPS project", color = Color(0xFF55D6C2), fontSize = 10.sp)
+        if (videoUris.isNotEmpty()) {
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xFF202226))) {
+            NavigationBar(
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
+                containerColor = Color(0xFF202226),
+                contentColor = Color(0xFF55C8C0),
+                tonalElevation = 0.dp
+            ) {
+                listOf("Edit", "Audio", "Text", "Overlay", "Effects", "Captions").forEach { tab ->
+                    val tabIcon = when (tab) {
+                        "Edit" -> Icons.Default.ContentCut
+                        "Audio" -> Icons.Default.MusicNote
+                        "Text" -> Icons.Default.TextFields
+                        "Overlay" -> Icons.Default.Image
+                        "Effects" -> Icons.Default.AutoAwesome
+                        else -> Icons.Default.Subtitles
+                    }
+                    NavigationBarItem(
+                        selected = selectedToolTab == tab,
+                        onClick = { selectedToolTab = tab; showAdvancedControls = true },
+                        icon = { Icon(tabIcon, contentDescription = tab) },
+                        label = { Text(tab, fontSize = 9.sp, maxLines = 1) },
+                        alwaysShowLabel = true,
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color(0xFF55D6C2),
+                            selectedTextColor = Color(0xFF55D6C2),
+                            indicatorColor = Color(0xFF164C4A),
+                            unselectedIconColor = Color(0xFFB7BBC2),
+                            unselectedTextColor = Color(0xFFB7BBC2)
+                        )
+                    )
+                }
             }
             }
+        }
         }
     }
 }
