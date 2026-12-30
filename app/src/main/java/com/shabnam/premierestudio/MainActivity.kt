@@ -346,11 +346,12 @@ private fun EditorHome() {
             ).build()
         val editedBuilder = EditedMediaItem.Builder(clipped)
         val exportWidth = player?.videoSize?.width?.takeIf { it > 0 } ?: 1080
-        val exportHeight = player?.videoSize?.height?.takeIf { it > 0 } ?: 1920
-        val shortSide = minOf(exportWidth, exportHeight).toFloat()
+        val sourceHeight = player?.videoSize?.height?.takeIf { it > 0 } ?: 1920
+        val targetHeight = exportHeight
+        val shortSide = minOf(exportWidth, sourceHeight).toFloat()
         val bitmapOverlays = mutableListOf<androidx.media3.effect.TextureOverlay>()
         if (titleText.isNotBlank()) {
-            val titleBitmap = Bitmap.createBitmap(exportWidth, exportHeight, Bitmap.Config.ARGB_8888)
+            val titleBitmap = Bitmap.createBitmap(exportWidth, sourceHeight, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(titleBitmap)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = titleColors[titleColorIndex]
@@ -367,7 +368,7 @@ private fun EditorHome() {
             val column = titlePositionIndex % 3
             val row = titlePositionIndex / 3
             val centerX = when (column) { 0 -> exportWidth * 0.045f + paint.measureText(titleText) / 2f + 28f; 1 -> exportWidth / 2f; else -> exportWidth - paint.measureText(titleText) / 2f - exportWidth * 0.045f }
-            val baseline = when (row) { 0 -> exportHeight * 0.08f + titleSizeSp * 2f; 1 -> exportHeight * 0.5f + titleSizeSp; else -> exportHeight * 0.9f }
+            val baseline = when (row) { 0 -> sourceHeight * 0.08f + titleSizeSp * 2f; 1 -> sourceHeight * 0.5f + titleSizeSp; else -> sourceHeight * 0.9f }
             canvas.scale(scale, scale, centerX, baseline)
             val textWidth = paint.measureText(titleText)
             val left = centerX - textWidth / 2f - 28f
@@ -384,7 +385,7 @@ private fun EditorHome() {
             try {
                 context.contentResolver.openInputStream(imageUri)?.use { stream ->
                     BitmapFactory.decodeStream(stream)?.let { source ->
-                        val stickerCanvasBitmap = Bitmap.createBitmap(exportWidth, exportHeight, Bitmap.Config.ARGB_8888)
+                        val stickerCanvasBitmap = Bitmap.createBitmap(exportWidth, sourceHeight, Bitmap.Config.ARGB_8888)
                         val stickerCanvas = Canvas(stickerCanvasBitmap)
                         val stickerPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
                         val maxSide = stickerSizeDp * shortSide / 360f
@@ -394,7 +395,7 @@ private fun EditorHome() {
                         val column = stickerPositionIndex % 3
                         val row = stickerPositionIndex / 3
                         val left = when (column) { 0 -> shortSide * 0.045f; 1 -> (exportWidth - width) / 2f; else -> exportWidth - width - shortSide * 0.045f }
-                        val top = when (row) { 0 -> shortSide * 0.045f; 1 -> (exportHeight - height) / 2f; else -> exportHeight - height - shortSide * 0.14f }
+                        val top = when (row) { 0 -> shortSide * 0.045f; 1 -> (sourceHeight - height) / 2f; else -> exportHeight - height - shortSide * 0.14f }
                         stickerCanvas.drawBitmap(source, null, android.graphics.RectF(left, top, left + width, top + height), stickerPaint)
                         bitmapOverlays.add(BitmapOverlay.createStaticBitmapOverlay(stickerCanvasBitmap))
                         source.recycle()
@@ -406,7 +407,7 @@ private fun EditorHome() {
         }
         val exportVideoEffects = mutableListOf<androidx.media3.common.Effect>()
         if (bitmapOverlays.isNotEmpty()) exportVideoEffects.add(OverlayEffect(bitmapOverlays))
-        exportVideoEffects.add(Presentation.createForHeight(exportHeight))
+        exportVideoEffects.add(Presentation.createForHeight(targetHeight))
         editedBuilder.setEffects(Effects(emptyList(), exportVideoEffects))
         val edited = editedBuilder.build()
         val audioToMix = selectedAudio
