@@ -71,6 +71,7 @@ private fun EditorHome() {
     val context = LocalContext.current
     val videoUris = remember { mutableStateListOf<Uri>() }
     val audioUris = remember { mutableStateListOf<Uri>() }
+    var selectedAudio by remember { mutableStateOf<Uri?>(null) }
     val imageUris = remember { mutableStateListOf<Uri>() }
     var selectedVideo by remember { mutableStateOf<Uri?>(null) }
     var durationMs by remember { mutableLongStateOf(0L) }
@@ -101,7 +102,10 @@ private fun EditorHome() {
                     videoUris.add(uri)
                     if (selectedVideo == null) selectedVideo = uri
                 }
-                "audio" -> if (uri !in audioUris) audioUris.add(uri)
+                "audio" -> if (uri !in audioUris) {
+                    audioUris.add(uri)
+                    if (selectedAudio == null) selectedAudio = uri
+                }
                 "image" -> if (uri !in imageUris) imageUris.add(uri)
             }
         }
@@ -116,8 +120,8 @@ private fun EditorHome() {
             }
         }
     }
-    val audioPlayer = remember(audioUris.firstOrNull()) {
-        audioUris.firstOrNull()?.let { uri ->
+    val audioPlayer = remember(selectedAudio) {
+        selectedAudio?.let { uri ->
             ExoPlayer.Builder(context).build().apply {
                 setMediaItem(MediaItem.fromUri(uri))
                 repeatMode = if (audioPreviewLooping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
@@ -225,7 +229,7 @@ private fun EditorHome() {
             editedBuilder.setEffects(Effects(emptyList(), listOf(overlay)))
         }
         val edited = editedBuilder.build()
-        val audioToMix = audioUris.firstOrNull()
+        val audioToMix = selectedAudio
         val composition = if (audioToMix != null) {
             val videoSequence = EditedMediaItemSequence.Builder()
                 .addItem(edited)
@@ -397,14 +401,15 @@ private fun EditorHome() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("A1", color = Color.LightGray, modifier = Modifier.width(28.dp), fontSize = 11.sp)
                 Text(
-                    if (audioUris.isEmpty()) "No background audio" else "Mix: ${audioUris.first().lastPathSegment ?: "Audio clip"}",
+                    if (selectedAudio == null) "No background audio selected" else "Selected: ${selectedAudio?.lastPathSegment ?: "Audio clip"}",
                     color = Color(0xFF55D6C2), fontSize = 11.sp, modifier = Modifier.weight(1f)
                 )
                 if (audioUris.isNotEmpty()) {
                     TextButton(onClick = {
                         audioPlayer?.pause()
                         audioPreviewPlaying = false
-                        audioUris.removeAt(0)
+                        selectedAudio?.let { audioUris.remove(it) }
+                        selectedAudio = audioUris.firstOrNull()
                     }) { Text("Remove", fontSize = 10.sp) }
                     TextButton(onClick = {
                         audioPlayer?.let { preview ->
@@ -427,6 +432,18 @@ private fun EditorHome() {
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text("Music volume", color = Color.LightGray, fontSize = 10.sp)
+                    audioUris.forEachIndexed { index, audioUri ->
+                        FilterChip(
+                            selected = selectedAudio == audioUri,
+                            onClick = {
+                                audioPlayer?.pause()
+                                audioPreviewPlaying = false
+                                selectedAudio = audioUri
+                            },
+                            label = { Text("Audio " + (index + 1), fontSize = 10.sp) }
+                        )
+                    }
+
                     Slider(
                         value = backgroundAudioVolume,
                         onValueChange = {
