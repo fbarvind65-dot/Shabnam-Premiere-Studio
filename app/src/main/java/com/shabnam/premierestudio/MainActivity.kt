@@ -104,6 +104,7 @@ private fun EditorHome() {
     var aiVideoBusy by remember { mutableStateOf(false) }
     var aiVideoProgress by remember { mutableFloatStateOf(0f) }
     var aiVideoStatus by remember { mutableStateOf("Select a video to run offline AI frame enhancement") }
+    var showAdvancedControls by remember { mutableStateOf(false) }
     val editorScope = rememberCoroutineScope()
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
     var previewResizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
@@ -612,6 +613,35 @@ private fun EditorHome() {
                     enabled = player != null, modifier = Modifier.weight(1f)
                 ) { Icon(Icons.Default.PlayArrow, null); Text(" Play / Pause") }
             }
+            Spacer(Modifier.height(8.dp))
+            Text("TIMELINE", color = Color(0xFFB8B9C5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("V1", color = Color.LightGray, modifier = Modifier.width(28.dp), fontSize = 10.sp)
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    videoUris.forEachIndexed { index, uri ->
+                        Box(Modifier.width(104.dp).height(48.dp).background(if (uri == selectedVideo) Color(0xFF8D80F5) else Color(0xFF343640), RoundedCornerShape(6.dp)).clickable { selectedVideo = uri; durationMs = 0L; positionMs = 0L; trimStart = 0L; trimEnd = 0L }, contentAlignment = Alignment.Center) {
+                            Text("VIDEO ${index + 1}", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+            listOf("A1  •  Tap to add music", "T1  •  Tap to add subtitle", "I1  •  Tap to add overlay").forEachIndexed { index, label ->
+                Row(Modifier.fillMaxWidth().height(36.dp).padding(vertical = 2.dp).background(Color(0xFF20232B), RoundedCornerShape(5.dp)).clickable {
+                    when (index) { 0 -> picker.launch(arrayOf("audio/*")); 1 -> showAdvancedControls = true; else -> picker.launch(arrayOf("image/*")) }
+                }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) { Text(label, color = Color.LightGray, fontSize = 11.sp) }
+            }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("Filter", "Trim", "FX", "Split", "Text", "Audio", "AI Edit", "More").forEach { tool ->
+                    FilterChip(selected = false, onClick = { showAdvancedControls = true }, label = { Text(tool, fontSize = 10.sp) })
+                }
+            }
+            if (showAdvancedControls) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Editing controls", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { showAdvancedControls = false }) { Text("Close") }
+                }
+            }
+            if (showAdvancedControls) {
             Spacer(Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -998,6 +1028,7 @@ private fun EditorHome() {
             }
             Text(exportMessage, color = Color.Gray, fontSize = 10.sp)
             Text("Local editing • Gallery export • 30 FPS project", color = Color(0xFF55D6C2), fontSize = 10.sp)
+            }
             }
         }
     }
