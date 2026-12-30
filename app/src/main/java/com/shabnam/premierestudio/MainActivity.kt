@@ -81,6 +81,8 @@ private fun EditorHome() {
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
     var previewVolume by remember { mutableFloatStateOf(1f) }
     var previewMuted by remember { mutableStateOf(false) }
+    var backgroundAudioVolume by remember { mutableFloatStateOf(0.7f) }
+    var audioPreviewLooping by remember { mutableStateOf(true) }
     var titleText by remember { mutableStateOf("") }
     var lastDeletedVideo by remember { mutableStateOf<Pair<Int, Uri>?>(null) }
     var exportMessage by remember { mutableStateOf("Select a video clip to edit") }
@@ -118,6 +120,8 @@ private fun EditorHome() {
         audioUris.firstOrNull()?.let { uri ->
             ExoPlayer.Builder(context).build().apply {
                 setMediaItem(MediaItem.fromUri(uri))
+                repeatMode = if (audioPreviewLooping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                volume = backgroundAudioVolume
                 prepare()
                 playWhenReady = false
             }
@@ -414,6 +418,33 @@ private fun EditorHome() {
                             }
                         }
                     }) { Text(if (audioPreviewPlaying) "Pause" else "Preview", fontSize = 10.sp) }
+                }
+            }
+            if (audioUris.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text("Music volume", color = Color.LightGray, fontSize = 10.sp)
+                    Slider(
+                        value = backgroundAudioVolume,
+                        onValueChange = {
+                            backgroundAudioVolume = it
+                            audioPlayer?.volume = it
+                        },
+                        valueRange = 0f..1f,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text("${(backgroundAudioVolume * 100).toInt()}%", color = Color.LightGray, fontSize = 10.sp)
+                    FilterChip(
+                        selected = audioPreviewLooping,
+                        onClick = {
+                            audioPreviewLooping = !audioPreviewLooping
+                            audioPlayer?.repeatMode = if (audioPreviewLooping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                        },
+                        label = { Text("Loop", fontSize = 10.sp) }
+                    )
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
