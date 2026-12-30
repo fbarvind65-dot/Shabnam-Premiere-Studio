@@ -285,17 +285,27 @@ private fun EditorHome() {
         }
         val edited = editedBuilder.build()
         val audioToMix = selectedAudio
-        val composition = if (audioToMix != null) {
-            val videoSequence = EditedMediaItemSequence.Builder()
-                .addItem(edited)
-                .build()
+        // Export every video clip in timeline order. Only the selected clip uses the trim range.
+        val videoSequenceBuilder = EditedMediaItemSequence.Builder()
+        videoUris.forEach { clipUri ->
+            val timelineItem = if (clipUri == uri) {
+                edited
+            } else {
+                EditedMediaItem.Builder(MediaItem.fromUri(clipUri)).build()
+            }
+            videoSequenceBuilder.addItem(timelineItem)
+        }
+        val videoSequence = videoSequenceBuilder.build()
+        val sequences = mutableListOf(videoSequence)
+        if (audioToMix != null) {
             val audioEdited = EditedMediaItem.Builder(MediaItem.fromUri(audioToMix)).build()
             val audioSequence = EditedMediaItemSequence.Builder()
                 .addItem(audioEdited)
                 .setIsLooping(true)
                 .build()
-            Composition.Builder(listOf(videoSequence, audioSequence)).build()
-        } else null
+            sequences.add(audioSequence)
+        }
+        val composition = Composition.Builder(sequences).build()
         exporting = true
         exportMessage = when {
             audioToMix != null -> "Exporting video with background audio..."
@@ -327,11 +337,7 @@ private fun EditorHome() {
                     Toast.makeText(context, "Export failed", Toast.LENGTH_LONG).show()
                 }
             }).build()
-        if (composition != null) {
-            transformer.start(composition, output.absolutePath)
-        } else {
-            transformer.start(edited, output.absolutePath)
-        }
+        transformer.start(composition, output.absolutePath)
     }
 
     Surface(Modifier.fillMaxSize(), color = Color(0xFF101116)) {
