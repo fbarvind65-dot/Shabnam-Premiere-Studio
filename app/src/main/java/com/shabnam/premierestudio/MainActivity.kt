@@ -856,7 +856,43 @@ private fun EditorHome() {
             if (showAdvancedControls) {
                 Text("${selectedToolTab.uppercase()} TOOLS", color = Color(0xFFB8B9C5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
 
-                Text("Playback, title, graphic, audio and export adjustments", color = Color.LightGray, fontSize = 11.sp)
+                Text("Select a tool and edit its settings below", color = Color.LightGray, fontSize = 11.sp)
+                when (selectedToolTab) {
+                    "Edit" -> {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(onClick = { splitSelectedClipAtPlayhead() }, enabled = selectedSegmentId != null && positionMs > trimStart && positionMs < trimEnd && !exporting, modifier = Modifier.weight(1f)) { Icon(Icons.Default.ContentCut, null); Text(" Razor Split") }
+                            OutlinedButton(onClick = { player?.seekTo(trimStart); positionMs = trimStart }, enabled = selectedSegmentId != null, modifier = Modifier.weight(1f)) { Text("Go to Start") }
+                        }
+                        Text("Selected clip: ${trimStart / 1000}s – ${trimEnd / 1000}s", color = Color.LightGray, fontSize = 11.sp)
+                    }
+                    "Audio" -> {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Button(onClick = { picker.launch(arrayOf("audio/*")) }, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Add, null); Text(" Add Audio") }
+                            OutlinedButton(onClick = { audioPlayer?.let { if (it.isPlaying) it.pause() else it.play() } }, enabled = selectedAudio != null, modifier = Modifier.weight(1f)) { Text("Preview Track") }
+                        }
+                        Text("Tracks: ${audioUris.size} • Master volume ${(backgroundAudioVolume * 100).toInt()}%", color = Color.LightGray, fontSize = 11.sp)
+                    }
+                    "Text" -> {
+                        OutlinedTextField(value = titleText, onValueChange = { titleText = it }, label = { Text("Add text to video") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        Text("Size ${titleSizeSp.toInt()} • Opacity ${(titleOpacity * 100).toInt()}%", color = Color.LightGray, fontSize = 11.sp)
+                    }
+                    "Overlay" -> {
+                        Button(onClick = { picker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Image, null); Text(" Add Image / Overlay") }
+                        Text("Image layers: ${imageUris.size}", color = Color.LightGray, fontSize = 11.sp)
+                    }
+                    "Effects" -> {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Color and contrast enhancement", color = Color.LightGray, modifier = Modifier.weight(1f), fontSize = 11.sp)
+                            FilterChip(selected = qualityEnhanceEnabled, onClick = { qualityEnhanceEnabled = !qualityEnhanceEnabled }, label = { Text(if (qualityEnhanceEnabled) "ON" else "OFF") })
+                        }
+                        if (qualityEnhanceEnabled) Slider(value = qualityEnhanceStrength, onValueChange = { qualityEnhanceStrength = it }, valueRange = 0f..1f)
+                    }
+                    "Captions" -> {
+                        OutlinedTextField(value = titleText, onValueChange = { titleText = it }, label = { Text("Caption text") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        Text("Caption uses the video text overlay; set its position to bottom-center below.", color = Color.LightGray, fontSize = 10.sp)
+                        FilterChip(selected = titlePositionIndex == 7, onClick = { titlePositionIndex = 7 }, label = { Text("Bottom Center") })
+                    }
+                }
             Spacer(Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
