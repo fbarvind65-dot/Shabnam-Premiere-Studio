@@ -89,6 +89,9 @@ private fun EditorHome() {
     var backgroundAudioVolume by remember { mutableFloatStateOf(0.7f) }
     var audioPreviewLooping by remember { mutableStateOf(true) }
     var titleText by remember { mutableStateOf("") }
+    var titleSizeSp by remember { mutableFloatStateOf(32f) }
+    var titleColorIndex by remember { mutableIntStateOf(0) }
+    val titleColors = listOf(android.graphics.Color.WHITE, android.graphics.Color.YELLOW, android.graphics.Color.CYAN, android.graphics.Color.RED, android.graphics.Color.GREEN)
     var lastDeletedVideo by remember { mutableStateOf<Pair<Int, Uri>?>(null) }
     var exportMessage by remember { mutableStateOf("Select a video clip to edit") }
 
@@ -215,8 +218,8 @@ private fun EditorHome() {
             val titleBitmap = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(titleBitmap)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = android.graphics.Color.WHITE
-                textSize = 64f
+                color = titleColors[titleColorIndex]
+                textSize = titleSizeSp * 2f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 textAlign = Paint.Align.CENTER
                 setShadowLayer(5f, 2f, 2f, android.graphics.Color.BLACK)
@@ -230,7 +233,7 @@ private fun EditorHome() {
             val left = 540f - textWidth / 2f - 28f
             val right = 540f + textWidth / 2f + 28f
             val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb(165, 0, 0, 0) }
-            canvas.drawRoundRect(left, 1660f, right, 1760f, 18f, 18f, bg)
+            canvas.drawRoundRect(left, 1730f - (titleSizeSp * 2f) - 28f, right, 1760f, 18f, 18f, bg)
             canvas.drawText(titleText, 540f, 1730f, paint)
             canvas.restore()
             bitmapOverlays.add(BitmapOverlay.createStaticBitmapOverlay(titleBitmap))
@@ -351,8 +354,8 @@ private fun EditorHome() {
                     if (titleText.isNotBlank()) {
                         Text(
                             text = titleText,
-                            color = Color.White,
-                            fontSize = 25.sp,
+                            color = Color(titleColors[titleColorIndex]),
+                            fontSize = titleSizeSp.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.align(Alignment.BottomCenter)
                                 .padding(bottom = 48.dp)
@@ -422,7 +425,15 @@ private fun EditorHome() {
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Text("Title overlay is included in exported video.", color = Color.Gray, fontSize = 10.sp)
+            Text("Title overlay style", color = Color.LightGray, fontSize = 10.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("White", "Yellow", "Cyan", "Red", "Green").forEachIndexed { index, name ->
+                    FilterChip(selected = titleColorIndex == index, onClick = { titleColorIndex = index }, label = { Text(name, fontSize = 9.sp) })
+                }
+            }
+            Text("Title size: ${titleSizeSp.toInt()} sp", color = Color.Gray, fontSize = 10.sp)
+            Slider(value = titleSizeSp, onValueChange = { titleSizeSp = it }, valueRange = 18f..56f)
+            Text("Title style is included in exported video.", color = Color.Gray, fontSize = 10.sp)
             Spacer(Modifier.height(8.dp))
             Text("TIMELINE • Tap a clip to select", color = Color(0xFFB8B9C5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
