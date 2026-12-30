@@ -71,6 +71,7 @@ private fun EditorHome() {
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
     var previewVolume by remember { mutableFloatStateOf(1f) }
     var previewMuted by remember { mutableStateOf(false) }
+    var titleText by remember { mutableStateOf("") }
     var lastDeletedVideo by remember { mutableStateOf<Pair<Int, Uri>?>(null) }
     var exportMessage by remember { mutableStateOf("Select a video clip to edit") }
 
