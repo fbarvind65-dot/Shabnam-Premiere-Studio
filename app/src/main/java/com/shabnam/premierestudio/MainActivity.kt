@@ -68,6 +68,7 @@ private fun EditorHome() {
     var trimStart by remember { mutableLongStateOf(0L) }
     var trimEnd by remember { mutableLongStateOf(0L) }
     var exporting by remember { mutableStateOf(false) }
+    var playbackSpeed by remember { mutableFloatStateOf(1f) }
     var lastDeletedVideo by remember { mutableStateOf<Pair<Int, Uri>?>(null) }
     var exportMessage by remember { mutableStateOf("Select a video clip to edit") }
 
@@ -224,6 +225,25 @@ private fun EditorHome() {
                     onClick = { player?.let { if (it.isPlaying) it.pause() else it.play() } },
                     enabled = player != null, modifier = Modifier.weight(1f)
                 ) { Icon(Icons.Default.PlayArrow, null); Text(" Play / Pause") }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Speed", color = Color.LightGray, fontSize = 11.sp)
+                listOf(0.5f, 1f, 1.5f, 2f).forEach { speed ->
+                    FilterChip(
+                        selected = playbackSpeed == speed,
+                        onClick = {
+                            playbackSpeed = speed
+                            player?.setPlaybackSpeed(speed)
+                        },
+                        label = { Text("${speed}x", fontSize = 10.sp) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
             Spacer(Modifier.height(8.dp))
             Text("TIMELINE • Tap a clip to select", color = Color(0xFFB8B9C5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
