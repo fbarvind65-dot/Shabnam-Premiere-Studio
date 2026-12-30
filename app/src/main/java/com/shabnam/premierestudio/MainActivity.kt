@@ -556,8 +556,10 @@ private fun EditorHome() {
                     TextButton(onClick = { selectedImage = null }) { Text("No overlay", fontSize = 10.sp) }
                 }
                 Text("Sticker position", color = Color.LightGray, fontSize = 10.sp)
-                listOf("TL", "TC", "TR", "ML", "C", "MR", "BL", "BC", "BR").forEachIndexed { index, label ->
-                    FilterChip(selected = stickerPositionIndex == index, onClick = { stickerPositionIndex = index }, label = { Text(label, fontSize = 9.sp) })
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("TL", "TC", "TR", "ML", "C", "MR", "BL", "BC", "BR").forEachIndexed { index, label ->
+                        FilterChip(selected = stickerPositionIndex == index, onClick = { stickerPositionIndex = index }, label = { Text(label, fontSize = 9.sp) })
+                    }
                 }
                 Text("Sticker size", color = Color.LightGray, fontSize = 10.sp)
                 Slider(
