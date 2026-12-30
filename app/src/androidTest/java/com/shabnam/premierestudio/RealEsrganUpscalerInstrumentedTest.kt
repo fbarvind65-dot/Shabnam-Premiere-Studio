@@ -25,7 +25,7 @@ class RealEsrganUpscalerInstrumentedTest {
 
         assertEquals(64, result.width)
         assertEquals(48, result.height)
-        assertEquals(1f, progress)
+        assertEquals(1f, progress, 0.0001f)
         assertFalse(result.isRecycled)
         assertTrue(result.getPixel(24, 24) != Color.TRANSPARENT)
         result.recycle()
