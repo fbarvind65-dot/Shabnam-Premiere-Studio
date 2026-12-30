@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.widget.Toast
+import android.widget.ImageView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -75,6 +76,7 @@ private fun EditorHome() {
     var selectedAudio by remember { mutableStateOf<Uri?>(null) }
     val imageUris = remember { mutableStateListOf<Uri>() }
     var selectedImage by remember { mutableStateOf<Uri?>(null) }
+    var stickerSizeDp by remember { mutableFloatStateOf(88f) }
     var selectedVideo by remember { mutableStateOf<Uri?>(null) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var positionMs by remember { mutableLongStateOf(0L) }
@@ -240,7 +242,7 @@ private fun EditorHome() {
                         val stickerCanvasBitmap = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
                         val stickerCanvas = Canvas(stickerCanvasBitmap)
                         val stickerPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-                        val maxSide = 260f
+                        val maxSide = stickerSizeDp * 3f
                         val ratio = minOf(maxSide / source.width, maxSide / source.height)
                         val width = source.width * ratio
                         val height = source.height * ratio
@@ -331,6 +333,20 @@ private fun EditorHome() {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text("Import a video to preview it", color = Color.Gray)
                         }
+                    }
+                    if (selectedImage != null) {
+                        AndroidView(
+                            modifier = Modifier.align(Alignment.BottomEnd)
+                                .padding(end = 12.dp, bottom = 12.dp)
+                                .size(stickerSizeDp.dp),
+                            factory = { viewContext ->
+                                ImageView(viewContext).apply {
+                                    scaleType = ImageView.ScaleType.FIT_CENTER
+                                    setImageURI(selectedImage)
+                                }
+                            },
+                            update = { it.setImageURI(selectedImage) }
+                        )
                     }
                     if (titleText.isNotBlank()) {
                         Text(
@@ -512,7 +528,13 @@ private fun EditorHome() {
                     }
                     TextButton(onClick = { selectedImage = null }) { Text("No overlay", fontSize = 10.sp) }
                 }
-                Text("Selected image is added as a small overlay during export.", color = Color.Gray, fontSize = 10.sp)
+                Text("Sticker size", color = Color.LightGray, fontSize = 10.sp)
+                Slider(
+                    value = stickerSizeDp,
+                    onValueChange = { stickerSizeDp = it },
+                    valueRange = 48f..180f
+                )
+                Text("Selected image preview and export size can be adjusted.", color = Color.Gray, fontSize = 10.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
