@@ -402,7 +402,7 @@ private fun EditorHome() {
             canvas.restore()
             bitmapOverlays.add(BitmapOverlay.createStaticBitmapOverlay(titleBitmap))
         }
-        selectedImage?.let { imageUri ->
+        imageUris.forEachIndexed { overlayIndex, imageUri ->
             try {
                 context.contentResolver.openInputStream(imageUri)?.use { stream ->
                     BitmapFactory.decodeStream(stream)?.let { source ->
@@ -413,8 +413,9 @@ private fun EditorHome() {
                         val ratio = minOf(maxSide / source.width, maxSide / source.height)
                         val width = source.width * ratio
                         val height = source.height * ratio
-                        val column = stickerPositionIndex % 3
-                        val row = stickerPositionIndex / 3
+                        val position = (stickerPositionIndex + overlayIndex) % 9
+                        val column = position % 3
+                        val row = position / 3
                         val left = when (column) { 0 -> shortSide * 0.045f; 1 -> (exportWidth - width) / 2f; else -> exportWidth - width - shortSide * 0.045f }
                         val top = when (row) { 0 -> shortSide * 0.045f; 1 -> (sourceHeight - height) / 2f; else -> sourceHeight - height - shortSide * 0.14f }
                         stickerCanvas.drawBitmap(source, null, android.graphics.RectF(left, top, left + width, top + height), stickerPaint)
@@ -423,7 +424,7 @@ private fun EditorHome() {
                     }
                 }
             } catch (error: Exception) {
-                Toast.makeText(context, "Image overlay load nahi hua", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Overlay ${overlayIndex + 1} load nahi hua", Toast.LENGTH_SHORT).show()
             }
         }
         val exportVideoEffects = mutableListOf<androidx.media3.common.Effect>()
