@@ -141,6 +141,9 @@ class AiVideoEnhancer(private val context: Context) {
                         outputIndex >= 0 -> {
                             val encoded = activeEncoder.getOutputBuffer(outputIndex)
                                 ?: error("Encoder output buffer unavailable")
+                            if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
+                                bufferInfo.size = 0
+                            }
                             if (bufferInfo.size > 0) {
                                 check(muxerStarted) { "Muxer has not started" }
                                 encoded.position(bufferInfo.offset)
