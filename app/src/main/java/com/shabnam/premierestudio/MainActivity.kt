@@ -3,6 +3,7 @@ package com.shabnam.premierestudio
 import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Rect
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -30,6 +31,9 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -95,6 +99,9 @@ private fun EditorHome() {
     var exportHeight by remember { mutableIntStateOf(1080) }
     var qualityEnhanceEnabled by remember { mutableStateOf(false) }
     var qualityEnhanceStrength by remember { mutableFloatStateOf(0.5f) }
+    var aiUpscaleBusy by remember { mutableStateOf(false) }
+    var aiUpscaleStatus by remember { mutableStateOf("AI model is bundled for offline 4x image testing") }
+    val editorScope = rememberCoroutineScope()
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
     var previewResizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     var previewVolume by remember { mutableFloatStateOf(1f) }
@@ -787,6 +794,74 @@ private fun EditorHome() {
                     valueRange = 48f..180f
                 )
                 Text("Selected image preview and export size can be adjusted.", color = Color.Gray, fontSize = 10.sp)
+                Button(
+                    onClick = {
+                        val sourceUri = selectedImage
+                        if (sourceUri != null && !aiUpscaleBusy) {
+                            aiUpscaleBusy = true
+                            aiUpscaleStatus = "Loading offline AI model..."
+                            editorScope.launch {
+                                try {
+                                    val enhanced = withContext(Dispatchers.IO) {
+                                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                        context.contentResolver.openInputStream(sourceUri)?.use {
+                                            BitmapFactory.decodeStream(it, null, bounds)
+                                        }
+                                        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Image could not be read" }
+                                        var sample = 1
+                                        while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512) sample *= 2
+                                        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                                        val decoded = context.contentResolver.openInputStream(sourceUri)?.use {
+                                            BitmapFactory.decodeStream(it, null, opts)
+                                        } ?: error("Image decode failed")
+                                        val input = if (decoded.width > 512 || decoded.height > 512) {
+                                            val scale = minOf(512f / decoded.width, 512f / decoded.height)
+                                            Bitmap.createScaledBitmap(decoded, (decoded.width * scale).toInt().coerceAtLeast(1), (decoded.height * scale).toInt().coerceAtLeast(1), true).also {
+                                                if (it !== decoded) decoded.recycle()
+                                            }
+                                        } else decoded
+                                        val output = RealEsrganUpscaler(context).use { it.upscale(input) }
+                                        input.recycle()
+                                        output
+                                    }
+                                    val saved = withContext(Dispatchers.IO) {
+                                        val values = ContentValues().apply {
+                                            put(MediaStore.Images.Media.DISPLAY_NAME, "Shabnam_AI_4x_${System.currentTimeMillis()}.jpg")
+                                            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Shabnam Premiere Studio")
+                                            }
+                                        }
+                                        val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                                            ?: error("Could not create output image")
+                                        try {
+                                            context.contentResolver.openOutputStream(uri)?.use { stream ->
+                                                if (!enhanced.compress(Bitmap.CompressFormat.JPEG, 94, stream)) error("Image save failed")
+                                            } ?: error("Could not open output file")
+                                            uri
+                                        } catch (error: Exception) {
+                                            context.contentResolver.delete(uri, null, null)
+                                            throw error
+                                        } finally {
+                                            enhanced.recycle()
+                                        }
+                                    }
+                                    aiUpscaleStatus = "AI 4x image saved to Gallery: $saved"
+                                    Toast.makeText(context, "AI 4x image saved in Pictures", Toast.LENGTH_LONG).show()
+                                } catch (error: Exception) {
+                                    aiUpscaleStatus = "AI upscale failed: ${error.message ?: "unknown error"}"
+                                } finally {
+                                    aiUpscaleBusy = false
+                                }
+                            }
+                        }
+                    },
+                    enabled = selectedImage != null && !aiUpscaleBusy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (aiUpscaleBusy) "AI 4x processing..." else "AI 4x Upscale Selected Image")
+                }
+                Text(aiUpscaleStatus, color = Color.Gray, fontSize = 10.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
