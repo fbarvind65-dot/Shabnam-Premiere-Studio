@@ -395,7 +395,7 @@ private fun EditorHome() {
                         val column = stickerPositionIndex % 3
                         val row = stickerPositionIndex / 3
                         val left = when (column) { 0 -> shortSide * 0.045f; 1 -> (exportWidth - width) / 2f; else -> exportWidth - width - shortSide * 0.045f }
-                        val top = when (row) { 0 -> shortSide * 0.045f; 1 -> (sourceHeight - height) / 2f; else -> exportHeight - height - shortSide * 0.14f }
+                        val top = when (row) { 0 -> shortSide * 0.045f; 1 -> (sourceHeight - height) / 2f; else -> sourceHeight - height - shortSide * 0.14f }
                         stickerCanvas.drawBitmap(source, null, android.graphics.RectF(left, top, left + width, top + height), stickerPaint)
                         bitmapOverlays.add(BitmapOverlay.createStaticBitmapOverlay(stickerCanvasBitmap))
                         source.recycle()
