@@ -106,7 +106,6 @@ private fun EditorHome() {
     var aiVideoProgress by remember { mutableFloatStateOf(0f) }
     var aiVideoStatus by remember { mutableStateOf("Select a video to run offline AI frame enhancement") }
     var showAdvancedControls by remember { mutableStateOf(false) }
-    var activeTool by remember { mutableStateOf("Edit") }
     val editorScope = rememberCoroutineScope()
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
     var previewResizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
@@ -644,19 +643,15 @@ private fun EditorHome() {
                     }
                 }
             }
-            Text("EDITING TOOLS", color = Color(0xFFB8B9C5), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                listOf("Selection", "Track Select", "Ripple Edit", "Razor", "Slip", "Slide", "Pen", "Hand", "Type").forEach { tool ->
-                    FilterChip(selected = activeTool == tool, onClick = { activeTool = tool; showAdvancedControls = true }, label = { Text(tool, fontSize = 10.sp) })
-                }
+            Text("CLIP ADJUSTMENTS", color = Color(0xFFB8B9C5), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            OutlinedButton(
+                onClick = { showAdvancedControls = !showAdvancedControls },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (showAdvancedControls) "Hide clip adjustments" else "Show clip adjustments")
             }
             if (showAdvancedControls) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("$activeTool controls", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { showAdvancedControls = false }) { Text("Close") }
-                }
-            }
-            if (showAdvancedControls) {
+                Text("Playback, title, graphic, audio and export adjustments", color = Color.LightGray, fontSize = 11.sp)
             Spacer(Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
