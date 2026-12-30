@@ -42,6 +42,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.Composition
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
@@ -201,8 +203,26 @@ private fun EditorHome() {
             editedBuilder.setEffects(Effects(emptyList(), listOf(overlay)))
         }
         val edited = editedBuilder.build()
+        val audioToMix = audioUris.firstOrNull()
+        val composition = if (audioToMix != null) {
+            val audioClip = MediaItem.Builder()
+                .setUri(audioToMix)
+                .setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder()
+                        .setStartPositionMs(0L)
+                        .setEndPositionMs((trimEnd - trimStart).coerceAtLeast(1L))
+                        .build()
+                ).build()
+            val audioEdited = EditedMediaItem.Builder(audioClip).build()
+            Composition.Builder(
+                listOf(
+                    EditedMediaItemSequence.withAudioAndVideoFrom(listOf(edited)),
+                    EditedMediaItemSequence.withAudioFrom(listOf(audioEdited))
+                )
+            ).build()
+        } else null
         exporting = true
-        exportMessage = if (titleText.isBlank()) "Exporting trimmed video..." else "Exporting video with title overlay..."
+        exportMessage = when { audioToMix != null -> "Exporting video with background audio..." ; titleText.isNotBlank() -> "Exporting video with title overlay..." ; else -> "Exporting trimmed video..." }
         val transformer = Transformer.Builder(context)
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: androidx.media3.transformer.Composition, exportResult: ExportResult) {
@@ -226,7 +246,8 @@ private fun EditorHome() {
                     Toast.makeText(context, "Export failed", Toast.LENGTH_LONG).show()
                 }
             }).build()
-        transformer.start(edited, output.absolutePath)
+        if (composition != null) transformer.start(composition, output.absolutePath)
+        else transformer.start(edited, output.absolutePath)
     }
 
     Surface(Modifier.fillMaxSize(), color = Color(0xFF101116)) {
@@ -318,22 +339,6 @@ private fun EditorHome() {
                     modifier = Modifier.weight(1f)
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Preview volume", color = Color.LightGray, fontSize = 11.sp)
-                Slider(
-                    value = previewVolume,
-                    onValueChange = {
-                        previewVolume = it
-                        if (!previewMuted) player?.volume = it
-                    },
-                    valueRange = 0f..1f,
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(onClick = {
-                    previewMuted = !previewMuted
-                    player?.volume = if (previewMuted) 0f else previewVolume
-                }) { Text(if (previewMuted) "Unmute" else "Mute") }
-            }
             OutlinedTextField(
                 value = titleText,
                 onValueChange = { titleText = it },
@@ -368,7 +373,13 @@ private fun EditorHome() {
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("A1", color = Color.LightGray, modifier = Modifier.width(28.dp), fontSize = 11.sp)
-                Text("${audioUris.size} audio clip(s)", color = Color(0xFF55D6C2), fontSize = 11.sp)
+                Text(
+                    if (audioUris.isEmpty()) "No background audio" else "Mix: ${audioUris.first().lastPathSegment ?: "Audio clip"}",
+                    color = Color(0xFF55D6C2), fontSize = 11.sp, modifier = Modifier.weight(1f)
+                )
+                if (audioUris.isNotEmpty()) {
+                    TextButton(onClick = { audioUris.removeAt(0) }) { Text("Remove", fontSize = 10.sp) }
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("I1", color = Color.LightGray, modifier = Modifier.width(28.dp), fontSize = 11.sp)
