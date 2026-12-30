@@ -95,6 +95,7 @@ private fun EditorHome() {
     var titleText by remember { mutableStateOf("") }
     var titleSizeSp by remember { mutableFloatStateOf(32f) }
     var titleColorIndex by remember { mutableIntStateOf(0) }
+    var titleBackgroundEnabled by remember { mutableStateOf(true) }
     val titleColors = listOf(android.graphics.Color.WHITE, android.graphics.Color.YELLOW, android.graphics.Color.CYAN, android.graphics.Color.RED, android.graphics.Color.GREEN)
     var lastDeletedVideo by remember { mutableStateOf<Pair<Int, Uri>?>(null) }
     var exportMessage by remember { mutableStateOf("Select a video clip to edit") }
@@ -236,8 +237,10 @@ private fun EditorHome() {
             val textWidth = paint.measureText(titleText)
             val left = 540f - textWidth / 2f - 28f
             val right = 540f + textWidth / 2f + 28f
-            val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb(165, 0, 0, 0) }
-            canvas.drawRoundRect(left, 1730f - (titleSizeSp * 2f) - 28f, right, 1760f, 18f, 18f, bg)
+            if (titleBackgroundEnabled) {
+                val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb(165, 0, 0, 0) }
+                canvas.drawRoundRect(left, 1730f - (titleSizeSp * 2f) - 28f, right, 1760f, 18f, 18f, bg)
+            }
             canvas.drawText(titleText, 540f, 1730f, paint)
             canvas.restore()
             bitmapOverlays.add(BitmapOverlay.createStaticBitmapOverlay(titleBitmap))
@@ -365,7 +368,7 @@ private fun EditorHome() {
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.align(Alignment.BottomCenter)
                                 .padding(bottom = 48.dp)
-                                .background(Color(0x99000000), RoundedCornerShape(8.dp))
+                                .then(if (titleBackgroundEnabled) Modifier.background(Color(0x99000000), RoundedCornerShape(8.dp)) else Modifier)
                                 .padding(horizontal = 14.dp, vertical = 8.dp)
                         )
                     }
@@ -441,6 +444,10 @@ private fun EditorHome() {
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Title background", color = Color.LightGray, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                FilterChip(selected = titleBackgroundEnabled, onClick = { titleBackgroundEnabled = !titleBackgroundEnabled }, label = { Text(if (titleBackgroundEnabled) "ON" else "OFF") })
+            }
             Text("Title overlay style", color = Color.LightGray, fontSize = 10.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 listOf("White", "Yellow", "Cyan", "Red", "Green").forEachIndexed { index, name ->
