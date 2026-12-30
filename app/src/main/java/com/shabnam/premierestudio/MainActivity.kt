@@ -864,6 +864,17 @@ private fun EditorHome() {
                             OutlinedButton(onClick = { player?.seekTo(trimStart); positionMs = trimStart }, enabled = selectedSegmentId != null, modifier = Modifier.weight(1f)) { Text("Go to Start") }
                         }
                         Text("Selected clip: ${trimStart / 1000}s – ${trimEnd / 1000}s", color = Color.LightGray, fontSize = 11.sp)
+                        Text("Move playhead to the exact cut point", color = Color.Gray, fontSize = 10.sp)
+                        Slider(
+                            value = positionMs.coerceIn(trimStart, trimEnd.coerceAtLeast(trimStart)).toFloat(),
+                            onValueChange = { value ->
+                                positionMs = value.toLong()
+                                player?.seekTo(positionMs)
+                            },
+                            valueRange = trimStart.toFloat()..trimEnd.coerceAtLeast(trimStart + 1L).toFloat(),
+                            enabled = selectedSegmentId != null && trimEnd > trimStart && !exporting
+                        )
+                        Text("Cut at ${positionMs / 1000.0}s", color = Color(0xFF55D6C2), fontSize = 11.sp)
                     }
                     "Audio" -> {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
