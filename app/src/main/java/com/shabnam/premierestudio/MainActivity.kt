@@ -2,6 +2,7 @@ package com.shabnam.premierestudio
 
 import android.content.ContentValues
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -73,6 +74,7 @@ private fun EditorHome() {
     val audioUris = remember { mutableStateListOf<Uri>() }
     var selectedAudio by remember { mutableStateOf<Uri?>(null) }
     val imageUris = remember { mutableStateListOf<Uri>() }
+    var selectedImage by remember { mutableStateOf<Uri?>(null) }
     var selectedVideo by remember { mutableStateOf<Uri?>(null) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var positionMs by remember { mutableLongStateOf(0L) }
@@ -106,7 +108,10 @@ private fun EditorHome() {
                     audioUris.add(uri)
                     if (selectedAudio == null) selectedAudio = uri
                 }
-                "image" -> if (uri !in imageUris) imageUris.add(uri)
+                "image" -> if (uri !in imageUris) {
+                    imageUris.add(uri)
+                    if (selectedImage == null) selectedImage = uri
+                }
             }
         }
     }
@@ -203,6 +208,7 @@ private fun EditorHome() {
                     .build()
             ).build()
         val editedBuilder = EditedMediaItem.Builder(clipped)
+        val bitmapOverlays = mutableListOf<BitmapOverlay>()
         if (titleText.isNotBlank()) {
             val titleBitmap = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(titleBitmap)
@@ -225,8 +231,32 @@ private fun EditorHome() {
             canvas.drawRoundRect(left, 1660f, right, 1760f, 18f, 18f, bg)
             canvas.drawText(titleText, 540f, 1730f, paint)
             canvas.restore()
-            val overlay = OverlayEffect(listOf(BitmapOverlay.createStaticBitmapOverlay(titleBitmap)))
-            editedBuilder.setEffects(Effects(emptyList(), listOf(overlay)))
+            bitmapOverlays.add(BitmapOverlay.createStaticBitmapOverlay(titleBitmap))
+        }
+        selectedImage?.let { imageUri ->
+            try {
+                context.contentResolver.openInputStream(imageUri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream)?.let { source ->
+                        val stickerCanvasBitmap = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
+                        val stickerCanvas = Canvas(stickerCanvasBitmap)
+                        val stickerPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                        val maxSide = 260f
+                        val ratio = minOf(maxSide / source.width, maxSide / source.height)
+                        val width = source.width * ratio
+                        val height = source.height * ratio
+                        val left = 1080f - width - 48f
+                        val top = 1920f - height - 150f
+                        stickerCanvas.drawBitmap(source, null, android.graphics.RectF(left, top, left + width, top + height), stickerPaint)
+                        bitmapOverlays.add(BitmapOverlay.createStaticBitmapOverlay(stickerCanvasBitmap))
+                        source.recycle()
+                    }
+                }
+            } catch (error: Exception) {
+                Toast.makeText(context, "Image overlay load nahi hua", Toast.LENGTH_SHORT).show()
+            }
+        }
+        if (bitmapOverlays.isNotEmpty()) {
+            editedBuilder.setEffects(Effects(emptyList(), listOf(OverlayEffect(bitmapOverlays))))
         }
         val edited = editedBuilder.build()
         val audioToMix = selectedAudio
@@ -244,6 +274,8 @@ private fun EditorHome() {
         exporting = true
         exportMessage = when {
             audioToMix != null -> "Exporting video with background audio..."
+            titleText.isNotBlank() && selectedImage != null -> "Exporting video with title and image overlay..."
+            selectedImage != null -> "Exporting video with image overlay..."
             titleText.isBlank() -> "Exporting trimmed video..."
             else -> "Exporting video with title overlay..."
         }
@@ -467,6 +499,20 @@ private fun EditorHome() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("I1", color = Color.LightGray, modifier = Modifier.width(28.dp), fontSize = 11.sp)
                 Text("${imageUris.size} image(s)", color = Color(0xFFD4A16A), fontSize = 11.sp)
+            }
+            if (imageUris.isNotEmpty()) {
+                Text("Choose image overlay (bottom-right)", color = Color.LightGray, fontSize = 10.sp)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    imageUris.forEachIndexed { index, imageUri ->
+                        FilterChip(
+                            selected = selectedImage == imageUri,
+                            onClick = { selectedImage = imageUri },
+                            label = { Text("Image ${index + 1}", fontSize = 10.sp) }
+                        )
+                    }
+                    TextButton(onClick = { selectedImage = null }) { Text("No overlay", fontSize = 10.sp) }
+                }
+                Text("Selected image is added as a small overlay during export.", color = Color.Gray, fontSize = 10.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
