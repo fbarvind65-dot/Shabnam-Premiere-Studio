@@ -102,6 +102,7 @@ private fun EditorHome() {
     val videoSegments = remember { mutableStateListOf<TimelineVideoClip>() }
     var selectedSegmentId by remember { mutableStateOf<String?>(null) }
     val audioUris = remember { mutableStateListOf<Uri>() }
+    val audioTrackVolumes = remember { mutableStateMapOf<String, Float>() }
     var selectedAudio by remember { mutableStateOf<Uri?>(null) }
     val imageUris = remember { mutableStateListOf<Uri>() }
     var selectedImage by remember { mutableStateOf<Uri?>(null) }
@@ -193,6 +194,7 @@ private fun EditorHome() {
                 }
                 "audio" -> if (uri !in audioUris) {
                     audioUris.add(uri)
+                    audioTrackVolumes[uri.toString()] = 1f
                     if (selectedAudio == null) selectedAudio = uri
                 }
                 "image" -> if (uri !in imageUris) {
@@ -224,6 +226,7 @@ private fun EditorHome() {
                     })
                     put("selectedSegmentId", selectedSegmentId ?: JSONObject.NULL)
                     put("audios", JSONArray().apply { audioUris.forEach { put(it.toString()) } })
+                    put("audioTrackVolumes", JSONObject().apply { audioUris.forEach { uri -> put(uri.toString(), audioTrackVolumes[uri.toString()] ?: 1.0f) } })
                     put("images", JSONArray().apply { imageUris.forEach { put(it.toString()) } })
                     put("selectedVideo", selectedVideo?.toString() ?: JSONObject.NULL)
                     put("selectedAudio", selectedAudio?.toString() ?: JSONObject.NULL)
@@ -299,6 +302,9 @@ private fun EditorHome() {
                     .takeIf { candidate -> candidate.isNotBlank() && candidate != "null" && videoSegments.any { it.id == candidate } }
                     ?: videoSegments.firstOrNull()?.id
                 audioUris.clear(); audioUris.addAll(readUris("audios"))
+                audioTrackVolumes.clear()
+                val savedTrackVolumes = project.optJSONObject("audioTrackVolumes")
+                audioUris.forEach { uri -> audioTrackVolumes[uri.toString()] = savedTrackVolumes?.optDouble(uri.toString(), 1.0)?.toFloat()?.coerceIn(0f, 1f) ?: 1f }
                 imageUris.clear(); imageUris.addAll(readUris("images"))
                 val requestedVideo = project.optString("selectedVideo").takeIf { it.isNotBlank() && it != "null" }?.let(Uri::parse)
                 selectedVideo = videoSegments.firstOrNull { it.id == selectedSegmentId }?.uri
@@ -607,7 +613,8 @@ private fun EditorHome() {
         audioLayersToMix.forEachIndexed { layerIndex, audioUri ->
             // Each layer starts at the beginning and loops to cover the video sequence.
             // Gain is kept independent per layer; the master music gain applies uniformly.
-            val layerGain = (backgroundAudioVolume / audioLayersToMix.size.coerceAtLeast(1)).coerceIn(0f, 1f)
+            val trackGain = audioTrackVolumes[audioUri.toString()] ?: 1f
+            val layerGain = (backgroundAudioVolume * trackGain / audioLayersToMix.size.coerceAtLeast(1)).coerceIn(0f, 1f)
             val audioGain = Pcm16GainAudioProcessor(layerGain)
             val audioEdited = EditedMediaItem.Builder(MediaItem.fromUri(audioUri))
                 .setEffects(Effects(listOf(audioGain), emptyList()))
@@ -882,6 +889,10 @@ private fun EditorHome() {
                             OutlinedButton(onClick = { audioPlayer?.let { if (it.isPlaying) it.pause() else it.play() } }, enabled = selectedAudio != null, modifier = Modifier.weight(1f)) { Text("Preview Track") }
                         }
                         Text("Tracks: ${audioUris.size} • Master volume ${(backgroundAudioVolume * 100).toInt()}%", color = Color.LightGray, fontSize = 11.sp)
+                        audioUris.forEachIndexed { index, uri ->
+                            Text("Track ${index + 1} volume: ${((audioTrackVolumes[uri.toString()] ?: 1f) * 100).toInt()}%", color = Color.LightGray, fontSize = 10.sp)
+                            Slider(value = audioTrackVolumes[uri.toString()] ?: 1f, onValueChange = { audioTrackVolumes[uri.toString()] = it }, valueRange = 0f..1f)
+                        }
                     }
                     "Text" -> {
                         OutlinedTextField(value = titleText, onValueChange = { titleText = it }, label = { Text("Add text to video") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -1018,7 +1029,7 @@ private fun EditorHome() {
                     TextButton(onClick = {
                         audioPlayer?.pause()
                         audioPreviewPlaying = false
-                        selectedAudio?.let { audioUris.remove(it) }
+                        selectedAudio?.let { removed -> audioUris.remove(removed); audioTrackVolumes.remove(removed.toString()) }
                         selectedAudio = audioUris.firstOrNull()
                     }) { Text("Remove", fontSize = 10.sp) }
                     TextButton(onClick = {
