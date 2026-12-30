@@ -46,6 +46,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
+import androidx.media3.effect.Contrast
+import androidx.media3.effect.HslAdjustment
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Composition
@@ -91,6 +93,8 @@ private fun EditorHome() {
     var trimEnd by remember { mutableLongStateOf(0L) }
     var exporting by remember { mutableStateOf(false) }
     var exportHeight by remember { mutableIntStateOf(1080) }
+    var qualityEnhanceEnabled by remember { mutableStateOf(false) }
+    var qualityEnhanceStrength by remember { mutableFloatStateOf(0.5f) }
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
     var previewResizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     var previewVolume by remember { mutableFloatStateOf(1f) }
@@ -162,6 +166,8 @@ private fun EditorHome() {
                     put("trimStart", trimStart)
                     put("trimEnd", trimEnd)
                     put("exportHeight", exportHeight)
+                    put("qualityEnhanceEnabled", qualityEnhanceEnabled)
+                    put("qualityEnhanceStrength", qualityEnhanceStrength.toDouble())
                     put("playbackSpeed", playbackSpeed.toDouble())
                     put("previewResizeMode", previewResizeMode)
                     put("previewVolume", previewVolume.toDouble())
@@ -216,6 +222,8 @@ private fun EditorHome() {
                 trimStart = project.optLong("trimStart", 0L).coerceAtLeast(0L)
                 trimEnd = project.optLong("trimEnd", 0L).coerceAtLeast(0L)
                 exportHeight = project.optInt("exportHeight", 1080).takeIf { it in listOf(480, 720, 1080) } ?: 1080
+                qualityEnhanceEnabled = project.optBoolean("qualityEnhanceEnabled", false)
+                qualityEnhanceStrength = project.optDouble("qualityEnhanceStrength", 0.5).toFloat().coerceIn(0f, 1f)
                 playbackSpeed = project.optDouble("playbackSpeed", 1.0).toFloat().coerceIn(0.5f, 2f)
                 previewResizeMode = project.optInt("previewResizeMode", AspectRatioFrameLayout.RESIZE_MODE_FIT)
                     .takeIf { it in listOf(AspectRatioFrameLayout.RESIZE_MODE_FIT, AspectRatioFrameLayout.RESIZE_MODE_ZOOM, AspectRatioFrameLayout.RESIZE_MODE_FILL) }
@@ -406,6 +414,13 @@ private fun EditorHome() {
             }
         }
         val exportVideoEffects = mutableListOf<androidx.media3.common.Effect>()
+        if (qualityEnhanceEnabled) {
+            exportVideoEffects.add(Contrast(qualityEnhanceStrength * 0.35f))
+            exportVideoEffects.add(HslAdjustment.Builder()
+                .adjustSaturation(qualityEnhanceStrength * 25f)
+                .adjustLightness(qualityEnhanceStrength * 5f)
+                .build())
+        }
         if (bitmapOverlays.isNotEmpty()) exportVideoEffects.add(OverlayEffect(bitmapOverlays))
         exportVideoEffects.add(Presentation.createForHeight(targetHeight))
         editedBuilder.setEffects(Effects(emptyList(), exportVideoEffects))
@@ -417,8 +432,17 @@ private fun EditorHome() {
             val timelineItem = if (clipUri == uri) {
                 edited
             } else {
+                val effects = mutableListOf<androidx.media3.common.Effect>()
+                if (qualityEnhanceEnabled) {
+                    effects.add(Contrast(qualityEnhanceStrength * 0.35f))
+                    effects.add(HslAdjustment.Builder()
+                        .adjustSaturation(qualityEnhanceStrength * 25f)
+                        .adjustLightness(qualityEnhanceStrength * 5f)
+                        .build())
+                }
+                effects.add(Presentation.createForHeight(exportHeight))
                 EditedMediaItem.Builder(MediaItem.fromUri(clipUri))
-                    .setEffects(Effects(emptyList(), listOf(Presentation.createForHeight(exportHeight))))
+                    .setEffects(Effects(emptyList(), effects))
                     .build()
             }
             videoSequenceBuilder.addItem(timelineItem)
@@ -804,6 +828,16 @@ private fun EditorHome() {
                 enabled = lastDeletedVideo != null,
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Undo last deleted clip") }
+            Text("VIDEO QUALITY ENHANCE", color = Color(0xFFB8B9C5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Color / contrast enhancement", color = Color.LightGray, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                FilterChip(selected = qualityEnhanceEnabled, onClick = { qualityEnhanceEnabled = !qualityEnhanceEnabled }, label = { Text(if (qualityEnhanceEnabled) "ON" else "OFF") })
+            }
+            if (qualityEnhanceEnabled) {
+                Text("Enhancement strength: ${(qualityEnhanceStrength * 100).toInt()}%", color = Color.Gray, fontSize = 10.sp)
+                Slider(value = qualityEnhanceStrength, onValueChange = { qualityEnhanceStrength = it }, valueRange = 0f..1f)
+            }
+            Text("Color, contrast and lightness enhancement is applied on export. AI face restoration and true detail recovery need a separate neural model.", color = Color.Gray, fontSize = 10.sp)
             Text("EXPORT QUALITY", color = Color(0xFFB8B9C5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(480, 720, 1080).forEach { height ->
