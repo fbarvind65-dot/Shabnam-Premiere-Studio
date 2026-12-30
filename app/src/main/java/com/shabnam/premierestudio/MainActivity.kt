@@ -248,8 +248,8 @@ private fun EditorHome() {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_READY) {
                     durationMs = player?.duration?.coerceAtLeast(0L) ?: 0L
-                    trimStart = 0L
-                    trimEnd = durationMs
+                    trimStart = trimStart.coerceIn(0L, (durationMs - 1L).coerceAtLeast(0L))
+                    trimEnd = if (trimEnd <= trimStart || trimEnd > durationMs) durationMs else trimEnd
                 }
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
