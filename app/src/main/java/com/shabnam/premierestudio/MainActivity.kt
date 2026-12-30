@@ -180,6 +180,16 @@ private fun EditorHome() {
         }
     }
 
+    LaunchedEffect(player) {
+        val activePlayer = player ?: return@LaunchedEffect
+        while (true) {
+            if (activePlayer.isPlaying) {
+                positionMs = activePlayer.currentPosition.coerceAtLeast(0L)
+            }
+            kotlinx.coroutines.delay(200)
+        }
+    }
+
     fun saveExportToGallery(file: File): String {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
@@ -395,6 +405,16 @@ private fun EditorHome() {
                     }
                 }
             }
+            Text("Playhead: ${positionMs / 1000}s / ${durationMs / 1000}s", color = Color.LightGray, fontSize = 10.sp)
+            Slider(
+                value = positionMs.coerceIn(0L, durationMs.coerceAtLeast(0L)).toFloat(),
+                onValueChange = {
+                    positionMs = it.toLong()
+                    player?.seekTo(positionMs)
+                },
+                valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(),
+                enabled = player != null && durationMs > 0L
+            )
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(onClick = { picker.launch(arrayOf("video/*", "audio/*", "image/*")) }, modifier = Modifier.weight(1f)) {
