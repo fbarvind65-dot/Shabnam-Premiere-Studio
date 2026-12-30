@@ -71,10 +71,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
-                primary = Color(0xFF9285FF),
-                secondary = Color(0xFF55D6C2),
-                background = Color(0xFF101116),
-                surface = Color(0xFF1A1C24)
+                primary = Color(0xFF20B8AE),
+                secondary = Color(0xFF55C8C0),
+                background = Color(0xFF17191C),
+                surface = Color(0xFF24272B)
             )) { EditorHome() }
         }
     }
@@ -550,8 +550,8 @@ private fun EditorHome() {
             } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("×", color = Color.White, fontSize = 27.sp)
-                Text("?", color = Color.LightGray, fontSize = 20.sp)
-                Text("🔥", fontSize = 18.sp)
+                Text("HELP", color = Color.LightGray, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                Text("SHABNAM  /  PRO EDITOR", color = Color(0xFF55C8C0), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Spacer(Modifier.weight(1f))
                 var showResolutionMenu by remember { mutableStateOf(false) }
                 Box {
@@ -618,7 +618,7 @@ private fun EditorHome() {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(String.format("%02d:%02d", positionMs / 60000, (positionMs / 1000) % 60), color = Color.White, fontSize = 12.sp)
                             Text(String.format("%02d:%02d", durationMs / 60000, (durationMs / 1000) % 60), color = Color.LightGray, fontSize = 12.sp)
-                            Text("⚙", color = Color.White, fontSize = 20.sp)
+                            Text("SETTINGS", color = Color.LightGray, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -638,7 +638,7 @@ private fun EditorHome() {
                 Text("V1", color = Color.LightGray, modifier = Modifier.width(28.dp), fontSize = 11.sp)
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     videoUris.forEachIndexed { index, uri ->
-                        Box(Modifier.width(104.dp).height(56.dp).background(if (uri == selectedVideo) Color(0xFF8D80F5) else Color(0xFF343640), RoundedCornerShape(4.dp))
+                        Box(Modifier.width(104.dp).height(56.dp).background(if (uri == selectedVideo) Color(0xFF168D88) else Color(0xFF343640), RoundedCornerShape(4.dp))
                             .clickable { selectedVideo = uri; durationMs = 0L; positionMs = 0L; trimStart = 0L; trimEnd = 0L }, contentAlignment = Alignment.Center) {
                             Text("VIDEO ${index + 1}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
@@ -668,7 +668,7 @@ private fun EditorHome() {
                 listOf("Edit", "Audio", "Text", "Overlay", "Effects", "Captions").forEach { tab ->
                     Column(Modifier.clickable { selectedToolTab = tab; showAdvancedControls = true }.padding(horizontal = 7.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(when (tab) { "Edit" -> "✂"; "Audio" -> "♫"; "Text" -> "T"; "Overlay" -> "▧"; "Effects" -> "☆"; else -> "▤" },
-                            color = if (selectedToolTab == tab) Color(0xFF55D6C2) else Color.LightGray, fontSize = 23.sp)
+                            color = if (selectedToolTab == tab) Color(0xFF55C8C0) else Color.LightGray, fontSize = 23.sp)
                         Text(tab, color = if (selectedToolTab == tab) Color(0xFF55D6C2) else Color.LightGray, fontSize = 10.sp)
                     }
                 }
