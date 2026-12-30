@@ -1,6 +1,10 @@
 package com.shabnam.premierestudio
 
 import android.content.ContentValues
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -35,6 +39,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.effect.BitmapOverlay
+import androidx.media3.effect.Effects
+import androidx.media3.effect.OverlayEffect
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
@@ -167,9 +174,35 @@ private fun EditorHome() {
                     .setEndPositionMs(trimEnd)
                     .build()
             ).build()
-        val edited = EditedMediaItem.Builder(clipped).build()
+        val editedBuilder = EditedMediaItem.Builder(clipped)
+        if (titleText.isNotBlank()) {
+            val titleBitmap = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(titleBitmap)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.WHITE
+                textSize = 64f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
+                setShadowLayer(5f, 2f, 2f, android.graphics.Color.BLACK)
+            }
+            val maxWidth = 940f
+            val measured = paint.measureText(titleText)
+            val scale = if (measured > maxWidth) maxWidth / measured else 1f
+            canvas.save()
+            canvas.scale(scale, scale, 540f, 1740f)
+            val textWidth = paint.measureText(titleText)
+            val left = 540f - textWidth / 2f - 28f
+            val right = 540f + textWidth / 2f + 28f
+            val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb(165, 0, 0, 0) }
+            canvas.drawRoundRect(left, 1660f, right, 1760f, 18f, 18f, bg)
+            canvas.drawText(titleText, 540f, 1730f, paint)
+            canvas.restore()
+            val overlay = OverlayEffect(listOf(BitmapOverlay.createStaticBitmapOverlay(titleBitmap)))
+            editedBuilder.setEffects(Effects(emptyList(), listOf(overlay)))
+        }
+        val edited = editedBuilder.build()
         exporting = true
-        exportMessage = "Exporting trimmed video..."
+        exportMessage = if (titleText.isBlank()) "Exporting trimmed video..." else "Exporting video with title overlay..."
         val transformer = Transformer.Builder(context)
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: androidx.media3.transformer.Composition, exportResult: ExportResult) {
@@ -309,7 +342,7 @@ private fun EditorHome() {
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Text("Title is preview-only for now; export overlay is not yet enabled.", color = Color.Gray, fontSize = 10.sp)
+            Text("Title overlay is included in exported video.", color = Color.Gray, fontSize = 10.sp)
             Spacer(Modifier.height(8.dp))
             Text("TIMELINE • Tap a clip to select", color = Color(0xFFB8B9C5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
