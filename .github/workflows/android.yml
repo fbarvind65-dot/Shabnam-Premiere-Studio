@@ -35,6 +35,13 @@ jobs:
           echo "6d597b46d812ada42bdde641ec6e78c0ef0b78ff5a825fcfd74b9a1b3bcbe9a4  app/src/main/assets/realesr_general_x4v3.tflite" | sha256sum --check
       - name: Run unit tests
         run: gradle testDebugUnitTest
+      - name: Run offline AI model on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_2
+          script: gradle connectedDebugAndroidTest
       - name: Build debug APK
         run: gradle assembleDebug
       - name: Upload APK
