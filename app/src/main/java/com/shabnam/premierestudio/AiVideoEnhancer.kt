@@ -118,7 +118,7 @@ class AiVideoEnhancer(private val context: Context) {
                             inputBuffer.clear()
                             require(yuv.size <= inputBuffer.remaining()) { "Encoder input buffer is too small" }
                             inputBuffer.put(yuv)
-                            encoder.queueInputBuffer(
+                            activeEncoder.queueInputBuffer(
                                 inputIndex, 0, yuv.size, frameIndex * frameIntervalUs, 0
                             )
                             frameIndex++
@@ -134,7 +134,7 @@ class AiVideoEnhancer(private val context: Context) {
                         outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                             check(!muxerStarted) { "Encoder output format changed twice" }
                             muxerVideoTrack = activeMuxer.addTrack(activeEncoder.outputFormat)
-                            if (audioTrack != null) muxerAudioTrack = muxer.addTrack(extractor.getTrackFormat(audioTrack))
+                            if (audioTrack != null) muxerAudioTrack = activeMuxer.addTrack(extractor.getTrackFormat(audioTrack))
                             activeMuxer.start()
                             muxerStarted = true
                         }
@@ -171,7 +171,7 @@ class AiVideoEnhancer(private val context: Context) {
                     audioInfo.set(0, size, extractor.sampleTime, extractor.sampleFlags)
                     audioBuffer.position(0)
                     audioBuffer.limit(size)
-                    muxer.writeSampleData(muxerAudioTrack, audioBuffer, audioInfo)
+                    activeMuxer.writeSampleData(muxerAudioTrack, audioBuffer, audioInfo)
                     if (!extractor.advance()) break
                 }
             }
@@ -185,7 +185,7 @@ class AiVideoEnhancer(private val context: Context) {
             runCatching { upscaler?.close() }
             runCatching { encoder?.stop() }
             runCatching { encoder?.release() }
-            runCatching { if (muxer != null) muxer.stop() }
+            runCatching { muxer?.let { it.stop() } }
             runCatching { muxer?.release() }
             runCatching { extractor.release() }
             runCatching { retriever.release() }
