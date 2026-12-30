@@ -14,6 +14,7 @@ android {
         versionName = "0.1.0"
     }
     buildFeatures { compose = true }
+    androidResources { noCompress += "tflite" }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
