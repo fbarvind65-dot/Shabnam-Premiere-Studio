@@ -78,6 +78,8 @@ private fun EditorHome() {
     val imageUris = remember { mutableStateListOf<Uri>() }
     var selectedImage by remember { mutableStateOf<Uri?>(null) }
     var stickerSizeDp by remember { mutableFloatStateOf(88f) }
+    var stickerPositionIndex by remember { mutableIntStateOf(8) }
+    val stickerAlignments = listOf(Alignment.TopStart, Alignment.TopCenter, Alignment.TopEnd, Alignment.CenterStart, Alignment.Center, Alignment.CenterEnd, Alignment.BottomStart, Alignment.BottomCenter, Alignment.BottomEnd)
     var selectedVideo by remember { mutableStateOf<Uri?>(null) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var positionMs by remember { mutableLongStateOf(0L) }
@@ -251,8 +253,10 @@ private fun EditorHome() {
                         val ratio = minOf(maxSide / source.width, maxSide / source.height)
                         val width = source.width * ratio
                         val height = source.height * ratio
-                        val left = 1080f - width - 48f
-                        val top = 1920f - height - 150f
+                        val column = stickerPositionIndex % 3
+                        val row = stickerPositionIndex / 3
+                        val left = when (column) { 0 -> 48f; 1 -> (1080f - width) / 2f; else -> 1080f - width - 48f }
+                        val top = when (row) { 0 -> 48f; 1 -> (1920f - height) / 2f; else -> 1920f - height - 150f }
                         stickerCanvas.drawBitmap(source, null, android.graphics.RectF(left, top, left + width, top + height), stickerPaint)
                         bitmapOverlays.add(BitmapOverlay.createStaticBitmapOverlay(stickerCanvasBitmap))
                         source.recycle()
@@ -341,8 +345,8 @@ private fun EditorHome() {
                     }
                     if (selectedImage != null) {
                         AndroidView(
-                            modifier = Modifier.align(Alignment.BottomEnd)
-                                .padding(end = 12.dp, bottom = 12.dp)
+                            modifier = Modifier.align(stickerAlignments[stickerPositionIndex])
+                                .padding(12.dp)
                                 .size(stickerSizeDp.dp),
                             factory = { viewContext ->
                                 ImageView(viewContext).apply {
@@ -550,6 +554,10 @@ private fun EditorHome() {
                         )
                     }
                     TextButton(onClick = { selectedImage = null }) { Text("No overlay", fontSize = 10.sp) }
+                }
+                Text("Sticker position", color = Color.LightGray, fontSize = 10.sp)
+                listOf("TL", "TC", "TR", "ML", "C", "MR", "BL", "BC", "BR").forEachIndexed { index, label ->
+                    FilterChip(selected = stickerPositionIndex == index, onClick = { stickerPositionIndex = index }, label = { Text(label, fontSize = 9.sp) })
                 }
                 Text("Sticker size", color = Color.LightGray, fontSize = 10.sp)
                 Slider(
