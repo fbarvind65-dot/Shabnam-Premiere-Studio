@@ -438,7 +438,8 @@ private fun EditorHome() {
         exportVideoEffects.add(Presentation.createForHeight(targetHeight))
         editedBuilder.setEffects(Effects(emptyList(), exportVideoEffects))
         val edited = editedBuilder.build()
-        val audioToMix = selectedAudio
+        // Export every imported audio layer as its own concurrent Media3 sequence.
+        val audioLayersToMix = audioUris.toList()
         // Export every video clip in timeline order. Only the selected clip uses the trim range.
         val videoSequenceBuilder = EditedMediaItemSequence.Builder()
         videoUris.forEach { clipUri ->
@@ -462,9 +463,12 @@ private fun EditorHome() {
         }
         val videoSequence = videoSequenceBuilder.build()
         val sequences = mutableListOf(videoSequence)
-        if (audioToMix != null) {
-            val audioGain = Pcm16GainAudioProcessor(backgroundAudioVolume)
-            val audioEdited = EditedMediaItem.Builder(MediaItem.fromUri(audioToMix))
+        audioLayersToMix.forEachIndexed { layerIndex, audioUri ->
+            // Each layer starts at the beginning and loops to cover the video sequence.
+            // Gain is kept independent per layer; the master music gain applies uniformly.
+            val layerGain = (backgroundAudioVolume / audioLayersToMix.size.coerceAtLeast(1)).coerceIn(0f, 1f)
+            val audioGain = Pcm16GainAudioProcessor(layerGain)
+            val audioEdited = EditedMediaItem.Builder(MediaItem.fromUri(audioUri))
                 .setEffects(Effects(listOf(audioGain), emptyList()))
                 .build()
             val audioSequence = EditedMediaItemSequence.Builder()
@@ -476,7 +480,7 @@ private fun EditorHome() {
         val composition = Composition.Builder(sequences).build()
         exporting = true
         exportMessage = when {
-            audioToMix != null -> "Exporting video with background audio..."
+            audioLayersToMix.isNotEmpty() -> "Mixing ${audioLayersToMix.size} audio tracks with video..."
             titleText.isNotBlank() && selectedImage != null -> "Exporting video with title and image overlay..."
             selectedImage != null -> "Exporting video with image overlay..."
             titleText.isBlank() -> "Exporting trimmed video..."
