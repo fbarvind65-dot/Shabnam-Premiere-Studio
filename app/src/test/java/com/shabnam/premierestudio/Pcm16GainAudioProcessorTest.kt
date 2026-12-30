@@ -42,3 +42,36 @@ class Pcm16GainAudioProcessorTest {
         assertEquals(listOf(30_000.toShort(), (-30_000).toShort()), process(2f, 30_000, -30_000))
     }
 }
+
+
+class TimelineVideoClipTest {
+    private val source = android.net.Uri.parse("content://media/external/video/42")
+    private val clip = TimelineVideoClip(id = "original", uri = source, startMs = 1_000L, endMs = 9_000L)
+
+    @Test
+    fun splitCreatesTwoAdjacentRangesWithIndependentIds() {
+        val (left, right) = splitTimelineVideoClip(clip, 4_250L)!!
+        assertEquals(1_000L, left.startMs)
+        assertEquals(4_250L, left.endMs)
+        assertEquals(4_250L, right.startMs)
+        assertEquals(9_000L, right.endMs)
+        assertEquals(source, left.uri)
+        assertEquals(source, right.uri)
+        assertEquals("original", left.id)
+        org.junit.Assert.assertNotEquals(left.id, right.id)
+    }
+
+    @Test
+    fun rejectsCutsAtOrOutsideClipBoundaries() {
+        org.junit.Assert.assertNull(splitTimelineVideoClip(clip, 1_000L))
+        org.junit.Assert.assertNull(splitTimelineVideoClip(clip, 9_000L))
+        org.junit.Assert.assertNull(splitTimelineVideoClip(clip, 0L))
+        org.junit.Assert.assertNull(splitTimelineVideoClip(clip, 10_000L))
+    }
+
+    @Test
+    fun rejectsInvalidClipRanges() {
+        org.junit.Assert.assertNull(splitTimelineVideoClip(clip.copy(endMs = clip.startMs), 2_000L))
+        org.junit.Assert.assertNull(splitTimelineVideoClip(clip.copy(startMs = -1L), 2_000L))
+    }
+}
