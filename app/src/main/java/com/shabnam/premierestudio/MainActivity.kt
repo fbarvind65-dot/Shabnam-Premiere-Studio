@@ -106,6 +106,7 @@ private fun EditorHome() {
     var aiVideoProgress by remember { mutableFloatStateOf(0f) }
     var aiVideoStatus by remember { mutableStateOf("Select a video to run offline AI frame enhancement") }
     var showAdvancedControls by remember { mutableStateOf(false) }
+    var selectedToolTab by remember { mutableStateOf("Edit") }
     val editorScope = rememberCoroutineScope()
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
     var previewResizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
@@ -547,110 +548,122 @@ private fun EditorHome() {
                 OutlinedButton(onClick = { openProjectLauncher.launch(arrayOf("application/json", "text/json")) }, modifier = Modifier.fillMaxWidth()) { Text("Open Existing Project") }
                 Text("Project panel  •  Sequence timeline  •  Effects and export workspace", color = Color.Gray, fontSize = 11.sp)
             } else {
-            Card(Modifier.fillMaxWidth().height(250.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF08090D))) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("×", color = Color.White, fontSize = 27.sp)
+                Text("?", color = Color.LightGray, fontSize = 20.sp)
+                Text("🔥", fontSize = 18.sp)
+                Spacer(Modifier.weight(1f))
+                var showResolutionMenu by remember { mutableStateOf(false) }
+                Box {
+                    TextButton(onClick = { showResolutionMenu = true }) { Text("${exportHeight}P ▾", color = Color.White, fontSize = 12.sp) }
+                    DropdownMenu(expanded = showResolutionMenu, onDismissRequest = { showResolutionMenu = false }) {
+                        listOf(480, 720, 1080).forEach { height ->
+                            DropdownMenuItem(text = { Text("${height}P") }, onClick = { exportHeight = height; showResolutionMenu = false })
+                        }
+                    }
+                }
+                Button(onClick = { exportTrim() }, enabled = selectedVideo != null && durationMs > 1L && !exporting) {
+                    Text(if (exporting) "Exporting" else "Export")
+                }
+            }
+            Card(Modifier.fillMaxWidth().height(300.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF242424)), shape = RoundedCornerShape(3.dp)) {
                 Box(Modifier.fillMaxSize()) {
                     if (player != null) {
                         AndroidView(
                             modifier = Modifier.fillMaxSize(),
-                            factory = { PlayerView(it).apply { this.player = player; useController = true; resizeMode = previewResizeMode } },
-                            update = { it.player = player; it.resizeMode = previewResizeMode }
+                            factory = { PlayerView(it).apply { this.player = player; useController = false; resizeMode = previewResizeMode; setShutterBackgroundColor(android.graphics.Color.TRANSPARENT) } },
+                            update = { it.player = player; it.resizeMode = previewResizeMode; it.useController = false }
                         )
-                    } else {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("Import a video to preview it", color = Color.Gray)
-                        }
-                    }
+                    } else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Import video to start editing", color = Color.LightGray) }
                     if (selectedImage != null) {
-                        AndroidView(
-                            modifier = Modifier.align(stickerAlignments[stickerPositionIndex])
-                                .padding(12.dp)
-                                .size(stickerSizeDp.dp),
-                            factory = { viewContext ->
-                                ImageView(viewContext).apply {
-                                    scaleType = ImageView.ScaleType.FIT_CENTER
-                                    setImageURI(selectedImage)
-                                }
-                            },
-                            update = { it.setImageURI(selectedImage) }
-                        )
+                        AndroidView(modifier = Modifier.align(stickerAlignments[stickerPositionIndex]).padding(12.dp).size(stickerSizeDp.dp),
+                            factory = { viewContext -> ImageView(viewContext).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setImageURI(selectedImage) } },
+                            update = { it.setImageURI(selectedImage) })
                     }
                     if (titleText.isNotBlank()) {
-                        Text(
-                            text = titleText,
-                            color = Color(titleColors[titleColorIndex]).copy(alpha = titleOpacity),
-                            fontSize = titleSizeSp.sp,
+                        Text(text = titleText, color = Color(titleColors[titleColorIndex]).copy(alpha = titleOpacity), fontSize = titleSizeSp.sp,
                             fontWeight = if (titleStyleIndex == 1) FontWeight.Normal else FontWeight.Bold,
                             fontStyle = if (titleStyleIndex == 2) FontStyle.Italic else FontStyle.Normal,
-                            modifier = Modifier.align(titleAlignments[titlePositionIndex])
-                                .padding(12.dp)
+                            modifier = Modifier.align(titleAlignments[titlePositionIndex]).padding(12.dp)
                                 .then(if (titleBackgroundEnabled) Modifier.background(Color(0x99000000), RoundedCornerShape(8.dp)) else Modifier)
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
-                        )
+                                .padding(horizontal = 14.dp, vertical = 8.dp))
+                    }
+                    Row(Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 22.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("◀|", color = Color.White, fontSize = 25.sp)
+                        Text("↶ 5", color = Color.White, fontSize = 21.sp)
+                        Box(Modifier.size(58.dp).background(Color.White, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
+                            Text(if (player?.isPlaying == true) "Ⅱ" else "▶", color = Color(0xFF242424), fontSize = 28.sp,
+                                modifier = Modifier.clickable { player?.let { if (it.isPlaying) it.pause() else it.play() } })
+                        }
+                        Text("↷ 15", color = Color.White, fontSize = 21.sp)
+                        Text("|▶", color = Color.Gray, fontSize = 25.sp)
+                    }
+                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x99000000)).padding(horizontal = 14.dp, vertical = 5.dp)) {
+                        Slider(value = positionMs.coerceIn(0L, durationMs.coerceAtLeast(0L)).toFloat(),
+                            onValueChange = { positionMs = it.toLong(); player?.seekTo(positionMs) },
+                            valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(), enabled = player != null && durationMs > 0L)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(String.format("%02d:%02d", positionMs / 60000, (positionMs / 1000) % 60), color = Color.White, fontSize = 12.sp)
+                            Text(String.format("%02d:%02d", durationMs / 60000, (durationMs / 1000) % 60), color = Color.LightGray, fontSize = 12.sp)
+                            Text("⚙", color = Color.White, fontSize = 20.sp)
+                        }
                     }
                 }
             }
             Text("Playhead: ${positionMs / 1000}s / ${durationMs / 1000}s", color = Color.LightGray, fontSize = 10.sp)
-            Slider(
-                value = positionMs.coerceIn(0L, durationMs.coerceAtLeast(0L)).toFloat(),
-                onValueChange = {
-                    positionMs = it.toLong()
-                    player?.seekTo(positionMs)
-                },
-                valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(),
-                enabled = player != null && durationMs > 0L
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 OutlinedButton(onClick = { saveProjectLauncher.launch("Shabnam_Project.json") }, modifier = Modifier.weight(1f)) { Text("Save Project") }
                 OutlinedButton(onClick = { openProjectLauncher.launch(arrayOf("application/json", "text/json")) }, modifier = Modifier.weight(1f)) { Text("Open Project") }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(onClick = { picker.launch(arrayOf("video/*", "audio/*", "image/*")) }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.Add, null); Text(" Import")
-                }
-                OutlinedButton(
-                    onClick = { player?.let { if (it.isPlaying) it.pause() else it.play() } },
-                    enabled = player != null, modifier = Modifier.weight(1f)
-                ) { Icon(Icons.Default.PlayArrow, null); Text(" Play / Pause") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Button(onClick = { picker.launch(arrayOf("video/*", "audio/*", "image/*")) }, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Add, null); Text(" Import") }
+                OutlinedButton(onClick = { player?.let { if (it.isPlaying) it.pause() else it.play() } }, enabled = player != null, modifier = Modifier.weight(1f)) { Icon(Icons.Default.PlayArrow, null); Text(" Play / Pause") }
             }
-            Spacer(Modifier.height(8.dp))
-            Text("TIMELINE", color = Color(0xFFB8B9C5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            Text("TIMELINE", color = Color(0xFFB8B9C5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("V1", color = Color.LightGray, modifier = Modifier.width(28.dp), fontSize = 10.sp)
+                Text("V1", color = Color.LightGray, modifier = Modifier.width(28.dp), fontSize = 11.sp)
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     videoUris.forEachIndexed { index, uri ->
-                        Box(Modifier.width(104.dp).height(48.dp).background(if (uri == selectedVideo) Color(0xFF8D80F5) else Color(0xFF343640), RoundedCornerShape(6.dp)).clickable { selectedVideo = uri; durationMs = 0L; positionMs = 0L; trimStart = 0L; trimEnd = 0L }, contentAlignment = Alignment.Center) {
-                            Text("VIDEO ${index + 1}", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Box(Modifier.width(104.dp).height(56.dp).background(if (uri == selectedVideo) Color(0xFF8D80F5) else Color(0xFF343640), RoundedCornerShape(4.dp))
+                            .clickable { selectedVideo = uri; durationMs = 0L; positionMs = 0L; trimStart = 0L; trimEnd = 0L }, contentAlignment = Alignment.Center) {
+                            Text("VIDEO ${index + 1}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
+                    Box(Modifier.size(54.dp, 56.dp).background(Color(0xFF343640), RoundedCornerShape(4.dp)).clickable { picker.launch(arrayOf("video/*")) },
+                        contentAlignment = Alignment.Center) { Text("+", color = Color.White, fontSize = 28.sp) }
                 }
             }
-            Row(Modifier.fillMaxWidth().height(38.dp).padding(vertical = 2.dp).background(Color(0xFF20232B), RoundedCornerShape(5.dp)).clickable { picker.launch(arrayOf("audio/*")) }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("A1", color = Color(0xFF9B91FF), fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.width(28.dp))
-                if (audioUris.isEmpty()) Text("Add audio clip", color = Color.LightGray, fontSize = 11.sp)
+            Row(Modifier.fillMaxWidth().height(44.dp).padding(vertical = 2.dp).background(Color(0xFF303030), RoundedCornerShape(4.dp))
+                .clickable { picker.launch(arrayOf("audio/*")) }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("♫", color = Color.LightGray, modifier = Modifier.width(28.dp), fontSize = 18.sp)
+                if (audioUris.isEmpty()) Text("+ Add audio", color = Color.LightGray, fontSize = 12.sp)
                 else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    audioUris.forEachIndexed { index, uri ->
-                        FilterChip(selected = selectedAudio == uri, onClick = { selectedAudio = uri }, label = { Text("Audio ${index + 1}", fontSize = 10.sp) })
+                    audioUris.forEachIndexed { index, uri -> FilterChip(selected = selectedAudio == uri, onClick = { selectedAudio = uri }, label = { Text("Audio ${index + 1}", fontSize = 10.sp) }) }
+                }
+            }
+            Row(Modifier.fillMaxWidth().height(42.dp).padding(vertical = 2.dp).background(Color(0xFF303030), RoundedCornerShape(4.dp))
+                .clickable { picker.launch(arrayOf("image/*")) }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("▧", color = Color.LightGray, modifier = Modifier.width(28.dp), fontSize = 17.sp)
+                if (imageUris.isEmpty()) Text("+ Add overlay", color = Color.LightGray, fontSize = 12.sp)
+                else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    imageUris.forEachIndexed { index, uri -> FilterChip(selected = selectedImage == uri, onClick = { selectedImage = uri }, label = { Text("Overlay ${index + 1}", fontSize = 10.sp) }) }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.SpaceBetween) {
+                listOf("Edit", "Audio", "Text", "Overlay", "Effects", "Captions").forEach { tab ->
+                    Column(Modifier.clickable { selectedToolTab = tab; showAdvancedControls = true }.padding(horizontal = 7.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(when (tab) { "Edit" -> "✂"; "Audio" -> "♫"; "Text" -> "T"; "Overlay" -> "▧"; "Effects" -> "☆"; else -> "▤" },
+                            color = if (selectedToolTab == tab) Color(0xFF55D6C2) else Color.LightGray, fontSize = 23.sp)
+                        Text(tab, color = if (selectedToolTab == tab) Color(0xFF55D6C2) else Color.LightGray, fontSize = 10.sp)
                     }
                 }
-            }
-            Row(Modifier.fillMaxWidth().height(38.dp).padding(vertical = 2.dp).background(Color(0xFF20232B), RoundedCornerShape(5.dp)).clickable { picker.launch(arrayOf("image/*")) }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("G1", color = Color(0xFF9B91FF), fontWeight = FontWeight.Bold, fontSize = 10.sp, modifier = Modifier.width(28.dp))
-                if (imageUris.isEmpty()) Text("Add graphic / still image", color = Color.LightGray, fontSize = 11.sp)
-                else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    imageUris.forEachIndexed { index, uri ->
-                        FilterChip(selected = selectedImage == uri, onClick = { selectedImage = uri }, label = { Text("Graphic ${index + 1}", fontSize = 10.sp) })
-                    }
-                }
-            }
-            Text("CLIP ADJUSTMENTS", color = Color(0xFFB8B9C5), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            OutlinedButton(
-                onClick = { showAdvancedControls = !showAdvancedControls },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (showAdvancedControls) "Hide clip adjustments" else "Show clip adjustments")
             }
             if (showAdvancedControls) {
+                Text("${selectedToolTab.uppercase()} TOOLS", color = Color(0xFFB8B9C5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+
                 Text("Playback, title, graphic, audio and export adjustments", color = Color.LightGray, fontSize = 11.sp)
             Spacer(Modifier.height(6.dp))
             Row(
