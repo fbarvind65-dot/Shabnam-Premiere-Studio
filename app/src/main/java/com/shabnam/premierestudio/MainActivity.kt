@@ -229,7 +229,6 @@ private fun EditorHome() {
             val audioEdited = EditedMediaItem.Builder(MediaItem.fromUri(audioToMix)).build()
             val audioSequence = EditedMediaItemSequence.Builder()
                 .addItem(audioEdited)
-                .experimentalSetForceAudioTrack(true)
                 .setIsLooping(true)
                 .build()
             Composition.Builder(listOf(videoSequence, audioSequence)).build()
