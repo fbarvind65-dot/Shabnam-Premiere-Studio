@@ -526,7 +526,27 @@ private fun EditorHome() {
                 Text("v0.3.0", color = Color.LightGray, fontSize = 12.sp)
             }
             Spacer(Modifier.height(10.dp))
-            Card(Modifier.fillMaxWidth().height(220.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF08090D))) {
+            if (videoUris.isEmpty()) {
+                Spacer(Modifier.height(34.dp))
+                Card(Modifier.fillMaxWidth().height(190.dp).clickable { picker.launch(arrayOf("video/*")) }, colors = CardDefaults.cardColors(containerColor = Color(0xFF2877D7)), shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Icon(Icons.Default.Add, null, tint = Color.White, modifier = Modifier.size(42.dp))
+                        Text("New Video", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Tap to import video", color = Color(0xFFDCEBFF), fontSize = 13.sp)
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Edit Photo", "Collage", "AutoCut").forEach { item ->
+                        Card(Modifier.weight(1f).height(100.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF292B32))) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(item, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp) }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+                Text("Create • Import a video to start editing", color = Color.Gray, fontSize = 12.sp)
+            } else {
+            Card(Modifier.fillMaxWidth().height(250.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF08090D))) {
                 Box(Modifier.fillMaxSize()) {
                     if (player != null) {
                         AndroidView(
@@ -978,6 +998,7 @@ private fun EditorHome() {
             }
             Text(exportMessage, color = Color.Gray, fontSize = 10.sp)
             Text("Local editing • Gallery export • 30 FPS project", color = Color(0xFF55D6C2), fontSize = 10.sp)
+            }
         }
     }
 }
