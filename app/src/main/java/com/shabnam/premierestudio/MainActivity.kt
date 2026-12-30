@@ -81,6 +81,14 @@ private data class TimelineVideoClip(
     val endMs: Long
 )
 
+/** Returns two independent source ranges, or null when the cut is outside the clip. */
+internal fun splitTimelineVideoClip(clip: TimelineVideoClip, cutPositionMs: Long): Pair<TimelineVideoClip, TimelineVideoClip>? {
+    if (clip.startMs < 0L || clip.endMs <= clip.startMs ||
+        cutPositionMs <= clip.startMs || cutPositionMs >= clip.endMs) return null
+    return clip.copy(endMs = cutPositionMs) to
+        clip.copy(id = UUID.randomUUID().toString(), startMs = cutPositionMs)
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -402,8 +410,12 @@ private fun EditorHome() {
             Toast.makeText(context, "Playhead ko selected clip ke beech mein rakhein", Toast.LENGTH_SHORT).show()
             return
         }
-        val left = clip.copy(endMs = cutPosition)
-        val right = TimelineVideoClip(uri = clip.uri, startMs = cutPosition, endMs = clip.endMs)
+        val split = splitTimelineVideoClip(clip, cutPosition)
+        if (split == null) {
+            Toast.makeText(context, "Cut point clip range ke bahar hai", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val (left, right) = split
         videoSegments[index] = left
         videoSegments.add(index + 1, right)
         selectedSegmentId = right.id
