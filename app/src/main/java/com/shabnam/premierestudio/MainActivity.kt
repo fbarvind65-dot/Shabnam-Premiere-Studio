@@ -89,6 +89,12 @@ internal fun splitTimelineVideoClip(clip: TimelineVideoClip, cutPositionMs: Long
         clip.copy(id = UUID.randomUUID().toString(), startMs = cutPositionMs)
 }
 
+/** Finds the next timeline item in edit order; returns null at the end or for an unknown ID. */
+internal fun nextTimelineVideoClip(clips: List<TimelineVideoClip>, currentId: String): TimelineVideoClip? {
+    val currentIndex = clips.indexOfFirst { it.id == currentId }
+    return if (currentIndex >= 0) clips.getOrNull(currentIndex + 1) else null
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -109,6 +115,7 @@ private fun EditorHome() {
     val videoUris = remember { mutableStateListOf<Uri>() }
     val videoSegments = remember { mutableStateListOf<TimelineVideoClip>() }
     var selectedSegmentId by remember { mutableStateOf<String?>(null) }
+    var autoPlayAfterClipSwitch by remember { mutableStateOf(false) }
     val audioUris = remember { mutableStateListOf<Uri>() }
     val audioTrackVolumes = remember { mutableStateMapOf<String, Float>() }
     var selectedAudio by remember { mutableStateOf<Uri?>(null) }
@@ -448,6 +455,10 @@ private fun EditorHome() {
                         trimEnd = end
                         positionMs = start
                         player?.seekTo(start)
+                        if (autoPlayAfterClipSwitch) {
+                            autoPlayAfterClipSwitch = false
+                            player?.play()
+                        }
                     } else {
                         trimStart = trimStart.coerceIn(0L, (durationMs - 1L).coerceAtLeast(0L))
                         trimEnd = if (trimEnd <= trimStart || trimEnd > durationMs) durationMs else trimEnd
@@ -474,9 +485,24 @@ private fun EditorHome() {
                 val clip = videoSegments.firstOrNull { it.id == selectedSegmentId }
                 val current = activePlayer.currentPosition.coerceAtLeast(0L)
                 if (clip != null && clip.endMs > clip.startMs && current >= clip.endMs) {
+                    val nextClip = nextTimelineVideoClip(videoSegments.toList(), clip.id)
                     activePlayer.pause()
-                    activePlayer.seekTo(clip.startMs)
-                    positionMs = clip.startMs
+                    if (nextClip == null) {
+                        activePlayer.seekTo(clip.startMs)
+                        positionMs = clip.startMs
+                    } else {
+                        selectedSegmentId = nextClip.id
+                        trimStart = nextClip.startMs
+                        trimEnd = nextClip.endMs
+                        positionMs = nextClip.startMs
+                        if (selectedVideo == nextClip.uri) {
+                            activePlayer.seekTo(nextClip.startMs)
+                            activePlayer.play()
+                        } else {
+                            autoPlayAfterClipSwitch = true
+                            selectedVideo = nextClip.uri
+                        }
+                    }
                 } else {
                     positionMs = current
                 }
