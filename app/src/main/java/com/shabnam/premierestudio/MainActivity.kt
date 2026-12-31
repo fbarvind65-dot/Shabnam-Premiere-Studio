@@ -1334,33 +1334,43 @@ private fun EditorHome() {
                     .height(76.dp)
                     .background(Color(0xFF202226))
                     .navigationBarsPadding()
+                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 3.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(1.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                listOf("Edit", "Audio", "Text", "Overlay", "Effects", "Captions").forEach { tab ->
+                val editorTools = listOf(
+                    "Edit", "Audio", "Text", "Overlay", "Effects", "Filters",
+                    "Chroma Key", "Enhance", "Stabilize", "Speed", "Reverse",
+                    "Crop", "Rotate", "Mirror", "Mask", "Blur", "Transitions",
+                    "Keyframes", "Voiceover", "Noise Reduce", "Color", "Captions",
+                    "Stickers", "Background", "Mosaic", "Freeze Frame", "Extract Audio",
+                    "Volume", "Fade", "Aspect Ratio", "AI Tools", "Export"
+                )
+                editorTools.forEach { tab ->
                     val tabIcon = when (tab) {
-                        "Edit" -> Icons.Default.ContentCut
-                        "Audio" -> Icons.Default.MusicNote
-                        "Text" -> Icons.Default.TextFields
-                        "Overlay" -> Icons.Default.Image
-                        "Effects" -> Icons.Default.AutoAwesome
+                        "Edit", "Crop", "Rotate", "Mirror", "Reverse", "Freeze Frame" -> Icons.Default.ContentCut
+                        "Audio", "Voiceover", "Noise Reduce", "Extract Audio", "Volume", "Fade" -> Icons.Default.MusicNote
+                        "Text", "Captions" -> Icons.Default.TextFields
+                        "Overlay", "Stickers", "Background", "Mosaic", "Mask" -> Icons.Default.Image
+                        "Effects", "Filters", "Chroma Key", "Enhance", "Stabilize", "Blur", "Transitions", "Keyframes", "Color", "AI Tools" -> Icons.Default.AutoAwesome
                         else -> Icons.Default.Subtitles
                     }
                     val selected = selectedToolTab == tab
                     Column(
-                        Modifier.weight(1f).fillMaxHeight()
+                        Modifier.width(72.dp).fillMaxHeight()
                             .background(if (selected) Color(0xFF164C4A) else Color.Transparent, RoundedCornerShape(8.dp))
-                            .clickable { selectedToolTab = tab; showAdvancedControls = true },
+                            .clickable { selectedToolTab = tab; showAdvancedControls = true }
+                            .padding(horizontal = 3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
                         Icon(tabIcon, contentDescription = tab,
                             tint = if (selected) Color(0xFF55D6C2) else Color(0xFFB7BBC2),
-                            modifier = Modifier.size(24.dp))
+                            modifier = Modifier.size(22.dp))
                         Spacer(Modifier.height(4.dp))
                         Text(tab, color = if (selected) Color(0xFF55D6C2) else Color(0xFFB7BBC2),
-                            fontSize = 10.sp, maxLines = 1)
+                            fontSize = 9.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                 }
             }
