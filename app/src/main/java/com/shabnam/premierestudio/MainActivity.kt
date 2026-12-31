@@ -48,6 +48,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
@@ -129,6 +131,7 @@ private fun EditorHome() {
     var selectedVideo by remember { mutableStateOf<Uri?>(null) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var positionMs by remember { mutableLongStateOf(0L) }
+    var timelineZoom by remember { mutableFloatStateOf(1f) }
     var trimStart by remember { mutableLongStateOf(0L) }
     var trimEnd by remember { mutableLongStateOf(0L) }
     var exporting by remember { mutableStateOf(false) }
@@ -835,30 +838,66 @@ private fun EditorHome() {
                 OutlinedButton(onClick = { player?.let { if (it.isPlaying) it.pause() else it.play() } }, enabled = player != null, modifier = Modifier.weight(1f)) { Icon(Icons.Default.PlayArrow, null); Text(" Play / Pause") }
             }
             Spacer(Modifier.height(10.dp))
-            Text("TIMELINE", color = Color(0xFFB8B9C5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("V1", color = Color.LightGray, modifier = Modifier.width(28.dp), fontSize = 11.sp)
-                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    videoSegments.forEachIndexed { index, clip ->
-                        val selected = clip.id == selectedSegmentId
-                        Box(Modifier.width(120.dp).height(56.dp).background(if (selected) Color(0xFF168D88) else Color(0xFF343640), RoundedCornerShape(4.dp))
-                            .clickable { selectTimelineClip(clip) }, contentAlignment = Alignment.Center) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("CLIP ${index + 1}", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                Text("${clip.startMs / 1000}s–${clip.endMs / 1000}s", color = Color(0xFFD4E8E6), fontSize = 9.sp)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("TIMELINE", color = Color(0xFFB8B9C5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Text("Pinch to zoom • ${(timelineZoom * 100).toInt()}%", color = Color(0xFF55C8C0), fontSize = 10.sp)
+            }
+            Column(Modifier.fillMaxWidth().pointerInput(Unit) {
+                detectTransformGestures { _, _, zoomChange, _ ->
+                    timelineZoom = (timelineZoom * zoomChange).coerceIn(0.5f, 5f)
+                }
+            }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("SEC", color = Color.Gray, modifier = Modifier.width(28.dp), fontSize = 9.sp)
+                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).height(20.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        val totalSeconds = (videoSegments.sumOf { (it.endMs - it.startMs).coerceAtLeast(0L) } / 1000L).toInt().coerceAtLeast(1)
+                        repeat(totalSeconds.coerceAtMost(600) + 1) { second ->
+                            Box(Modifier.width((18f * timelineZoom).coerceIn(9f, 90f).dp), contentAlignment = Alignment.CenterStart) {
+                                Text("${second}s", color = Color.Gray, fontSize = 8.sp, maxLines = 1)
                             }
                         }
                     }
-                    Box(Modifier.size(54.dp, 56.dp).background(Color(0xFF343640), RoundedCornerShape(4.dp)).clickable { picker.launch(arrayOf("video/*")) },
-                        contentAlignment = Alignment.Center) { Text("+", color = Color.White, fontSize = 28.sp) }
                 }
-            }
-            Row(Modifier.fillMaxWidth().height(44.dp).padding(vertical = 2.dp).background(Color(0xFF303030), RoundedCornerShape(4.dp))
-                .clickable { picker.launch(arrayOf("audio/*")) }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("♫", color = Color.LightGray, modifier = Modifier.width(28.dp), fontSize = 18.sp)
-                if (audioUris.isEmpty()) Text("+ Add audio", color = Color.LightGray, fontSize = 12.sp)
-                else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    audioUris.forEachIndexed { index, uri -> FilterChip(selected = selectedAudio == uri, onClick = { selectedAudio = uri }, label = { Text("Audio ${index + 1}", fontSize = 10.sp) }) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("V1", color = Color.LightGray, modifier = Modifier.width(28.dp), fontSize = 11.sp)
+                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        videoSegments.forEachIndexed { index, clip ->
+                            val selected = clip.id == selectedSegmentId
+                            val clipWidth = (((clip.endMs - clip.startMs).coerceAtLeast(1000L) / 1000f) * 18f * timelineZoom).coerceIn(72f, 1200f)
+                            Box(Modifier.width(clipWidth.dp).height(62.dp)
+                                .background(if (selected) Color(0xFF168D88) else Color(0xFF343640), RoundedCornerShape(4.dp))
+                                .clickable { selectTimelineClip(clip) }, contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("CLIP ${index + 1}", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Text("${clip.startMs / 1000}s–${clip.endMs / 1000}s", color = Color(0xFFD4E8E6), fontSize = 9.sp)
+                                }
+                            }
+                        }
+                        Box(Modifier.size(54.dp, 62.dp).background(Color(0xFF343640), RoundedCornerShape(4.dp))
+                            .clickable { picker.launch(arrayOf("video/*")) }, contentAlignment = Alignment.Center) {
+                            Text("+", color = Color.White, fontSize = 28.sp)
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().height(48.dp).padding(vertical = 2.dp).background(Color(0xFF252A32), RoundedCornerShape(4.dp)),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("A1", color = Color(0xFF55C8C0), modifier = Modifier.width(28.dp), fontSize = 11.sp)
+                    if (audioUris.isEmpty()) {
+                        Text("+ Add voice / audio", color = Color.LightGray, fontSize = 11.sp,
+                            modifier = Modifier.clickable { picker.launch(arrayOf("audio/*")) }.padding(8.dp))
+                    } else Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        audioUris.forEachIndexed { index, uri ->
+                            Box(Modifier.width((150f * timelineZoom).coerceIn(90f, 700f).dp).height(34.dp)
+                                .background(Color(0xFF315B58), RoundedCornerShape(4.dp))
+                                .clickable { selectedAudio = uri }, contentAlignment = Alignment.Center) {
+                                Text(if (selectedAudio == uri) "♫ VOICE ${index + 1} • SELECTED" else "♫ VOICE ${index + 1}",
+                                    color = Color.White, fontSize = 9.sp, maxLines = 1)
+                            }
+                        }
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth().height(42.dp).padding(vertical = 2.dp).background(Color(0xFF303030), RoundedCornerShape(4.dp))
