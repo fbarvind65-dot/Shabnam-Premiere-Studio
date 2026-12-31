@@ -219,6 +219,8 @@ private fun EditorHome() {
     var positionMs by remember { mutableLongStateOf(0L) }
     var timelineZoom by remember { mutableFloatStateOf(1f) }
     var slipCutMode by remember { mutableStateOf(false) }
+    var slipCutStartMs by remember { mutableStateOf<Long?>(null) }
+    var slipCutStartClipId by remember { mutableStateOf<String?>(null) }
     val cutClipIds = remember { mutableStateListOf<String>() }
     var pendingRemoveClipId by remember { mutableStateOf<String?>(null) }
     var trimStart by remember { mutableLongStateOf(0L) }
@@ -970,28 +972,49 @@ private fun EditorHome() {
                                     detectTapGestures { tap ->
                                         if (slipCutMode) {
                                             val fraction = (tap.x / size.width.toFloat()).coerceIn(0.001f, 0.999f)
-                                            val cutAt = clip.startMs + ((clip.endMs - clip.startMs) * fraction).toLong()
-                                            val valid = cutAt - clip.startMs >= 1_000L && clip.endMs - cutAt >= 1_000L &&
-                                                clip.endMs - clip.startMs <= 600_000L
-                                            if (valid) {
-                                                selectedSegmentId = clip.id
-                                                selectedVideo = clip.uri
-                                                positionMs = cutAt
-                                                player?.pause()
-                                                player?.seekTo(cutAt)
-                                                val split = splitTimelineVideoClip(clip, cutAt)
-                                                if (split != null) {
-                                                    videoSegments[index] = split.first
-                                                    videoSegments.add(index + 1, split.second)
-                                                    if (clip.id !in cutClipIds) cutClipIds.add(clip.id)
-                                                    cutClipIds.add(split.second.id)
-                                                    selectedSegmentId = split.second.id
-                                                    trimStart = split.second.startMs
-                                                    trimEnd = split.second.endMs
+                                            val tapAt = clip.startMs + ((clip.endMs - clip.startMs) * fraction).toLong()
+                                            if (clip.endMs - clip.startMs > 600_000L) {
+                                                slipCutStartMs = null
+                                                slipCutStartClipId = null
+                                                Toast.makeText(context, "Slip Cut ke liye clip 10 minute ya usse chhoti honi chahiye", Toast.LENGTH_SHORT).show()
+                                            } else if (slipCutStartMs == null || slipCutStartClipId != clip.id) {
+                                                slipCutStartMs = tapAt
+                                                slipCutStartClipId = clip.id
+                                                Toast.makeText(context, "Start point set. Ab isi clip par end point tap karo.", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                val rangeStart = minOf(slipCutStartMs!!, tapAt)
+                                                val rangeEnd = maxOf(slipCutStartMs!!, tapAt)
+                                                if (rangeEnd - rangeStart < 1_000L) {
+                                                    Toast.makeText(context, "Cut range kam se kam 1 second ka hona chahiye", Toast.LENGTH_SHORT).show()
+                                                } else {
+                                                    val pieces = mutableListOf<TimelineVideoClip>()
+                                                    if (rangeStart > clip.startMs) pieces.add(clip.copy(endMs = rangeStart))
+                                                    val removedPart = clip.copy(
+                                                        id = UUID.randomUUID().toString(),
+                                                        startMs = rangeStart,
+                                                        endMs = rangeEnd
+                                                    )
+                                                    pieces.add(removedPart)
+                                                    if (rangeEnd < clip.endMs) pieces.add(clip.copy(
+                                                        id = UUID.randomUUID().toString(),
+                                                        startMs = rangeEnd
+                                                    ))
+                                                    videoSegments.removeAt(index)
+                                                    videoSegments.addAll(index, pieces)
+                                                    cutClipIds.add(removedPart.id)
+                                                    selectedSegmentId = removedPart.id
+                                                    selectedVideo = clip.uri
+                                                    trimStart = removedPart.startMs
+                                                    trimEnd = removedPart.endMs
+                                                    positionMs = rangeStart
+                                                    player?.pause()
+                                                    player?.seekTo(rangeStart)
+                                                    slipCutStartMs = null
+                                                    slipCutStartClipId = null
                                                     slipCutMode = false
-                                                    Toast.makeText(context, "Slip Cut complete: ${cutAt / 1000}s", Toast.LENGTH_SHORT).show()
+                                                    Toast.makeText(context, "Range cut ho gaya. Beech ke segment par tap karke Remove chuno.", Toast.LENGTH_LONG).show()
                                                 }
-                                            } else Toast.makeText(context, "Cut ke dono taraf kam se kam 1 second aur clip 10 minute tak honi chahiye", Toast.LENGTH_SHORT).show()
+                                            }
                                         } else {
                                             selectTimelineClip(clip)
                                             if (clip.id in cutClipIds) pendingRemoveClipId = clip.id
@@ -1129,7 +1152,15 @@ private fun EditorHome() {
                     Column(
                         Modifier.width(72.dp).fillMaxHeight()
                             .background(if (selected) Color(0xFF164C4A) else Color.Transparent, RoundedCornerShape(8.dp))
-                            .clickable { selectedToolTab = tab; slipCutMode = tab == "Slip Cut"; showAdvancedControls = false }
+                            .clickable {
+                                selectedToolTab = tab
+                                slipCutMode = tab == "Slip Cut"
+                                if (tab == "Slip Cut") {
+                                    slipCutStartMs = null
+                                    slipCutStartClipId = null
+                                }
+                                showAdvancedControls = false
+                            }
                             .padding(horizontal = 3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
