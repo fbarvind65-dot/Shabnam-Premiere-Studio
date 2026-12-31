@@ -219,6 +219,8 @@ private fun EditorHome() {
     var positionMs by remember { mutableLongStateOf(0L) }
     var timelineZoom by remember { mutableFloatStateOf(1f) }
     var slipCutMode by remember { mutableStateOf(false) }
+    val cutClipIds = remember { mutableStateListOf<String>() }
+    var pendingRemoveClipId by remember { mutableStateOf<String?>(null) }
     var trimStart by remember { mutableLongStateOf(0L) }
     var trimEnd by remember { mutableLongStateOf(0L) }
     var exporting by remember { mutableStateOf(false) }
@@ -981,6 +983,8 @@ private fun EditorHome() {
                                                 if (split != null) {
                                                     videoSegments[index] = split.first
                                                     videoSegments.add(index + 1, split.second)
+                                                    if (clip.id !in cutClipIds) cutClipIds.add(clip.id)
+                                                    cutClipIds.add(split.second.id)
                                                     selectedSegmentId = split.second.id
                                                     trimStart = split.second.startMs
                                                     trimEnd = split.second.endMs
@@ -988,7 +992,10 @@ private fun EditorHome() {
                                                     Toast.makeText(context, "Slip Cut complete: ${cutAt / 1000}s", Toast.LENGTH_SHORT).show()
                                                 }
                                             } else Toast.makeText(context, "Cut ke dono taraf kam se kam 1 second aur clip 10 minute tak honi chahiye", Toast.LENGTH_SHORT).show()
-                                        } else selectTimelineClip(clip)
+                                        } else {
+                                            selectTimelineClip(clip)
+                                            if (clip.id in cutClipIds) pendingRemoveClipId = clip.id
+                                        }
                                     }
                                 }, contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1045,6 +1052,50 @@ private fun EditorHome() {
             Spacer(Modifier.height(8.dp))
 
         }
+        }
+        pendingRemoveClipId?.let { clipId ->
+            val clipToRemove = videoSegments.firstOrNull { it.id == clipId }
+            if (clipToRemove == null) {
+                pendingRemoveClipId = null
+            } else {
+                AlertDialog(
+                    onDismissRequest = { pendingRemoveClipId = null },
+                    title = { Text("Timeline clip") },
+                    text = { Text("Selected cut clip ko timeline se remove karna hai?") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val removeIndex = videoSegments.indexOfFirst { it.id == clipId }
+                            if (removeIndex >= 0) {
+                                videoSegments.removeAt(removeIndex)
+                                cutClipIds.remove(clipId)
+                                val next = videoSegments.getOrNull(removeIndex)
+                                    ?: videoSegments.getOrNull(removeIndex - 1)
+                                if (next != null) {
+                                    selectedSegmentId = next.id
+                                    selectedVideo = next.uri
+                                    trimStart = next.startMs
+                                    trimEnd = next.endMs
+                                    positionMs = next.startMs
+                                    player?.pause()
+                                    player?.seekTo(next.startMs)
+                                } else {
+                                    selectedSegmentId = null
+                                    selectedVideo = null
+                                    trimStart = 0L
+                                    trimEnd = 0L
+                                    durationMs = 0L
+                                    positionMs = 0L
+                                }
+                            }
+                            pendingRemoveClipId = null
+                            Toast.makeText(context, "Clip timeline se remove ho gaya", Toast.LENGTH_SHORT).show()
+                        }) { Text("Remove", color = Color(0xFFFF6B6B)) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { pendingRemoveClipId = null }) { Text("Cancel") }
+                    }
+                )
+            }
         }
         if (videoUris.isNotEmpty()) {
             val editorTools = listOf(
