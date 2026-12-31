@@ -217,6 +217,7 @@ private fun EditorHome() {
     var durationMs by remember { mutableLongStateOf(0L) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var timelineZoom by remember { mutableFloatStateOf(1f) }
+    var slipCutMode by remember { mutableStateOf(false) }
     var trimStart by remember { mutableLongStateOf(0L) }
     var trimEnd by remember { mutableLongStateOf(0L) }
     var exporting by remember { mutableStateOf(false) }
@@ -511,7 +512,8 @@ private fun EditorHome() {
         val clip = videoSegments.getOrNull(index)
         val cutPosition = player?.currentPosition?.coerceAtLeast(0L) ?: positionMs
         if (clip == null || clip.endMs <= clip.startMs ||
-            cutPosition <= clip.startMs || cutPosition >= clip.endMs) {
+            cutPosition - clip.startMs < 1_000L || clip.endMs - cutPosition < 1_000L ||
+            clip.endMs - clip.startMs > 600_000L) {
             Toast.makeText(context, "Playhead ko selected clip ke beech mein rakhein", Toast.LENGTH_SHORT).show()
             return
         }
@@ -961,7 +963,33 @@ private fun EditorHome() {
                             val clipWidth = (((clip.endMs - clip.startMs).coerceAtLeast(1000L) / 1000f) * 18f * timelineZoom).coerceIn(72f, 1200f)
                             Box(Modifier.width(clipWidth.dp).height(62.dp)
                                 .background(if (selected) Color(0xFF168D88) else Color(0xFF343640), RoundedCornerShape(4.dp))
-                                .clickable { selectTimelineClip(clip) }, contentAlignment = Alignment.Center) {
+                                .pointerInput(clip.id, slipCutMode, timelineZoom) {
+                                    detectTapGestures { tap ->
+                                        if (slipCutMode) {
+                                            val fraction = (tap.x / size.width.toFloat()).coerceIn(0.001f, 0.999f)
+                                            val cutAt = clip.startMs + ((clip.endMs - clip.startMs) * fraction).toLong()
+                                            val valid = cutAt - clip.startMs >= 1_000L && clip.endMs - cutAt >= 1_000L &&
+                                                clip.endMs - clip.startMs <= 600_000L
+                                            if (valid) {
+                                                selectedSegmentId = clip.id
+                                                selectedVideo = clip.uri
+                                                positionMs = cutAt
+                                                player?.pause()
+                                                player?.seekTo(cutAt)
+                                                val split = splitTimelineVideoClip(clip, cutAt)
+                                                if (split != null) {
+                                                    videoSegments[index] = split.first
+                                                    videoSegments.add(index + 1, split.second)
+                                                    selectedSegmentId = split.second.id
+                                                    trimStart = split.second.startMs
+                                                    trimEnd = split.second.endMs
+                                                    slipCutMode = false
+                                                    Toast.makeText(context, "Slip Cut complete: ${cutAt / 1000}s", Toast.LENGTH_SHORT).show()
+                                                }
+                                            } else Toast.makeText(context, "Cut ke dono taraf kam se kam 1 second aur clip 10 minute tak honi chahiye", Toast.LENGTH_SHORT).show()
+                                        } else selectTimelineClip(clip)
+                                    }
+                                }, contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text("CLIP ${index + 1}", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                     Text("${clip.startMs / 1000}s–${clip.endMs / 1000}s", color = Color(0xFFD4E8E6), fontSize = 9.sp)
@@ -1019,7 +1047,7 @@ private fun EditorHome() {
         }
         if (videoUris.isNotEmpty()) {
             val editorTools = listOf(
-                "Edit", "Audio", "Text", "Overlay", "Effects", "Filters",
+                "Edit", "Slip Cut", "Audio", "Text", "Overlay", "Effects", "Filters",
                 "Chroma Key", "Enhance", "Stabilize", "Speed", "Reverse",
                 "Crop", "Rotate", "Mirror", "Mask", "Blur", "Transitions",
                 "Keyframes", "Voiceover", "Noise Reduce", "Color", "Captions",
@@ -1038,7 +1066,7 @@ private fun EditorHome() {
             ) {
                 items(editorTools) { tab ->
                     val tabIcon = when (tab) {
-                        "Edit", "Crop", "Rotate", "Mirror", "Reverse", "Freeze Frame" -> Icons.Default.ContentCut
+                        "Edit", "Slip Cut", "Crop", "Rotate", "Mirror", "Reverse", "Freeze Frame" -> Icons.Default.ContentCut
                         "Audio", "Voiceover", "Noise Reduce", "Extract Audio", "Volume", "Fade" -> Icons.Default.MusicNote
                         "Text", "Captions" -> Icons.Default.TextFields
                         "Overlay", "Stickers", "Background", "Mosaic", "Mask" -> Icons.Default.Image
@@ -1049,7 +1077,7 @@ private fun EditorHome() {
                     Column(
                         Modifier.width(72.dp).fillMaxHeight()
                             .background(if (selected) Color(0xFF164C4A) else Color.Transparent, RoundedCornerShape(8.dp))
-                            .clickable { selectedToolTab = tab; showAdvancedControls = true }
+                            .clickable { selectedToolTab = tab; slipCutMode = tab == "Slip Cut"; showAdvancedControls = false }
                             .padding(horizontal = 3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
