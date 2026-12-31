@@ -9,6 +9,9 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.net.Uri
 import android.media.MediaMetadataRetriever
+import android.media.MediaExtractor
+import android.media.MediaCodec
+import java.nio.ByteOrder
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
@@ -99,6 +102,87 @@ internal fun nextTimelineVideoClip(clips: List<TimelineVideoClip>, currentId: St
     return if (currentIndex >= 0) clips.getOrNull(currentIndex + 1) else null
 }
 
+/** Decode an audio URI to compact PCM amplitude buckets for an editable timeline waveform. */
+private fun decodeAudioWaveform(context: android.content.Context, uri: Uri, bucketCount: Int = 120): List<Float> {
+    val extractor = MediaExtractor()
+    var codec: MediaCodec? = null
+    try {
+        extractor.setDataSource(context, uri, null)
+        var audioTrack = -1
+        var audioMime: String? = null
+        for (i in 0 until extractor.trackCount) {
+            val format = extractor.getTrackFormat(i)
+            val mime = format.getString(android.media.MediaFormat.KEY_MIME) ?: continue
+            if (mime.startsWith("audio/")) { audioTrack = i; audioMime = mime; break }
+        }
+        if (audioTrack < 0 || audioMime == null) return emptyList()
+        extractor.selectTrack(audioTrack)
+        codec = MediaCodec.createDecoderByType(audioMime)
+        codec.configure(extractor.getTrackFormat(audioTrack), null, null, 0)
+        codec.start()
+        val info = MediaCodec.BufferInfo()
+        val windows = ArrayList<Float>()
+        var windowPeak = 0f
+        var samplesInWindow = 0
+        var inputDone = false
+        var outputDone = false
+        var guard = 0
+        while (!outputDone && guard++ < 200000) {
+            if (!inputDone) {
+                val inputIndex = codec.dequeueInputBuffer(10000)
+                if (inputIndex >= 0) {
+                    val inputBuffer = codec.getInputBuffer(inputIndex) ?: continue
+                    val size = extractor.readSampleData(inputBuffer, 0)
+                    if (size < 0) {
+                        codec.queueInputBuffer(inputIndex, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        inputDone = true
+                    } else {
+                        codec.queueInputBuffer(inputIndex, 0, size, extractor.sampleTime.coerceAtLeast(0L), 0)
+                        extractor.advance()
+                    }
+                }
+            }
+            when (val outputIndex = codec.dequeueOutputBuffer(info, 10000)) {
+                MediaCodec.INFO_TRY_AGAIN_LATER -> Unit
+                MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> Unit
+                else -> if (outputIndex >= 0) {
+                    val output = codec.getOutputBuffer(outputIndex)
+                    if (output != null && info.size > 0) {
+                        output.position(info.offset)
+                        output.limit(info.offset + info.size)
+                        val pcm = output.slice().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                        while (pcm.hasRemaining()) {
+                            val amplitude = kotlin.math.abs(pcm.get().toInt()).toFloat() / 32768f
+                            if (amplitude > windowPeak) windowPeak = amplitude
+                            samplesInWindow++
+                            if (samplesInWindow >= 2048) {
+                                windows.add(windowPeak)
+                                windowPeak = 0f
+                                samplesInWindow = 0
+                            }
+                        }
+                    }
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
+                    codec.releaseOutputBuffer(outputIndex, false)
+                }
+            }
+        }
+        if (samplesInWindow > 0) windows.add(windowPeak)
+        if (windows.isEmpty()) return emptyList()
+        return List(bucketCount) { index ->
+            val from = (index * windows.size / bucketCount).coerceAtMost(windows.lastIndex)
+            val to = (((index + 1) * windows.size / bucketCount).coerceAtLeast(from + 1)).coerceAtMost(windows.size)
+            (from until to).maxOfOrNull { windows[it] }?.coerceIn(0.04f, 1f) ?: 0.04f
+        }
+    } catch (_: Exception) {
+        return emptyList()
+    } finally {
+        runCatching { codec?.stop() }
+        runCatching { codec?.release() }
+        runCatching { extractor.release() }
+    }
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -123,6 +207,7 @@ private fun EditorHome() {
     val audioUris = remember { mutableStateListOf<Uri>() }
     val audioTrackVolumes = remember { mutableStateMapOf<String, Float>() }
     var selectedAudio by remember { mutableStateOf<Uri?>(null) }
+    var audioWaveform by remember { mutableStateOf<List<Float>>(emptyList()) }
     val imageUris = remember { mutableStateListOf<Uri>() }
     var selectedImage by remember { mutableStateOf<Uri?>(null) }
     var stickerSizeDp by remember { mutableFloatStateOf(88f) }
@@ -222,6 +307,14 @@ private fun EditorHome() {
                     if (selectedImage == null) selectedImage = uri
                 }
             }
+        }
+    }
+
+    LaunchedEffect(selectedAudio) {
+        val uri = selectedAudio
+        audioWaveform = emptyList()
+        if (uri != null) {
+            audioWaveform = withContext(Dispatchers.IO) { decodeAudioWaveform(context, uri) }
         }
     }
 
@@ -890,11 +983,23 @@ private fun EditorHome() {
                     } else Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         audioUris.forEachIndexed { index, uri ->
-                            Box(Modifier.width((150f * timelineZoom).coerceIn(90f, 700f).dp).height(34.dp)
-                                .background(Color(0xFF315B58), RoundedCornerShape(4.dp))
-                                .clickable { selectedAudio = uri }, contentAlignment = Alignment.Center) {
-                                Text(if (selectedAudio == uri) "♫ VOICE ${index + 1} • SELECTED" else "♫ VOICE ${index + 1}",
-                                    color = Color.White, fontSize = 9.sp, maxLines = 1)
+                            Column(Modifier.width((180f * timelineZoom).coerceIn(110f, 900f).dp).height(42.dp)
+                                .background(if (selectedAudio == uri) Color(0xFF245E59) else Color(0xFF263E3D), RoundedCornerShape(4.dp))
+                                .clickable { selectedAudio = uri }.padding(horizontal = 5.dp, vertical = 3.dp),
+                                verticalArrangement = Arrangement.Center) {
+                                Text("♫ VOICE ${index + 1}", color = Color.White, fontSize = 8.sp, maxLines = 1)
+                                if (selectedAudio == uri && audioWaveform.isNotEmpty()) {
+                                    Row(Modifier.fillMaxWidth().height(20.dp), horizontalArrangement = Arrangement.spacedBy(1.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        audioWaveform.forEach { level ->
+                                            Box(Modifier.weight(1f).fillMaxHeight(level.coerceIn(0.08f, 1f))
+                                                .background(Color(0xFF55D6C2), RoundedCornerShape(1.dp)))
+                                        }
+                                    }
+                                } else {
+                                    Text(if (selectedAudio == uri) "Decoding waveform…" else "Tap to view waveform",
+                                        color = Color(0xFFB9D8D4), fontSize = 7.sp, maxLines = 1)
+                                }
                             }
                         }
                     }
