@@ -711,7 +711,10 @@ private fun EditorHome() {
 
     Surface(Modifier.fillMaxSize(), color = Color(0xFF101116)) {
         Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 88.dp)) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(start = if (videoUris.isNotEmpty()) 78.dp else 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("SHABNAM", color = Color(0xFF9B91FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -1328,12 +1331,15 @@ private fun EditorHome() {
         }
         }
         if (videoUris.isNotEmpty()) {
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xFF202226))) {
-            NavigationBar(
-                modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
-                containerColor = Color(0xFF202226),
-                contentColor = Color(0xFF55C8C0),
-                tonalElevation = 0.dp
+            Column(
+                Modifier.align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .width(68.dp)
+                    .background(Color(0xFF202226))
+                    .navigationBarsPadding()
+                    .padding(top = 10.dp, bottom = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 listOf("Edit", "Audio", "Text", "Overlay", "Effects", "Captions").forEach { tab ->
                     val tabIcon = when (tab) {
@@ -1344,22 +1350,21 @@ private fun EditorHome() {
                         "Effects" -> Icons.Default.AutoAwesome
                         else -> Icons.Default.Subtitles
                     }
-                    NavigationBarItem(
-                        selected = selectedToolTab == tab,
-                        onClick = { selectedToolTab = tab; showAdvancedControls = true },
-                        icon = { Icon(tabIcon, contentDescription = tab) },
-                        label = { Text(tab, fontSize = 9.sp, maxLines = 1) },
-                        alwaysShowLabel = true,
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color(0xFF55D6C2),
-                            selectedTextColor = Color(0xFF55D6C2),
-                            indicatorColor = Color(0xFF164C4A),
-                            unselectedIconColor = Color(0xFFB7BBC2),
-                            unselectedTextColor = Color(0xFFB7BBC2)
-                        )
-                    )
+                    val selected = selectedToolTab == tab
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .background(if (selected) Color(0xFF164C4A) else Color.Transparent, RoundedCornerShape(9.dp))
+                            .clickable { selectedToolTab = tab; showAdvancedControls = true }
+                            .padding(vertical = 9.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(tabIcon, contentDescription = tab,
+                            tint = if (selected) Color(0xFF55D6C2) else Color(0xFFB7BBC2),
+                            modifier = Modifier.size(22.dp))
+                        Text(tab, color = if (selected) Color(0xFF55D6C2) else Color(0xFFB7BBC2),
+                            fontSize = 9.sp, maxLines = 1)
+                    }
                 }
-            }
             }
         }
         }
