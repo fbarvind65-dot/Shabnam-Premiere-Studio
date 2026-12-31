@@ -21,6 +21,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -1328,26 +1330,25 @@ private fun EditorHome() {
         }
         }
         if (videoUris.isNotEmpty()) {
-            Row(
-                Modifier.align(Alignment.BottomCenter)
+            val editorTools = listOf(
+                "Edit", "Audio", "Text", "Overlay", "Effects", "Filters",
+                "Chroma Key", "Enhance", "Stabilize", "Speed", "Reverse",
+                "Crop", "Rotate", "Mirror", "Mask", "Blur", "Transitions",
+                "Keyframes", "Voiceover", "Noise Reduce", "Color", "Captions",
+                "Stickers", "Background", "Mosaic", "Freeze Frame", "Extract Audio",
+                "Volume", "Fade", "Aspect Ratio", "AI Tools", "Export"
+            )
+            LazyRow(
+                modifier = Modifier.align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(76.dp)
                     .background(Color(0xFF202226))
-                    .navigationBarsPadding()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 3.dp, vertical = 5.dp),
+                    .navigationBarsPadding(),
+                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val editorTools = listOf(
-                    "Edit", "Audio", "Text", "Overlay", "Effects", "Filters",
-                    "Chroma Key", "Enhance", "Stabilize", "Speed", "Reverse",
-                    "Crop", "Rotate", "Mirror", "Mask", "Blur", "Transitions",
-                    "Keyframes", "Voiceover", "Noise Reduce", "Color", "Captions",
-                    "Stickers", "Background", "Mosaic", "Freeze Frame", "Extract Audio",
-                    "Volume", "Fade", "Aspect Ratio", "AI Tools", "Export"
-                )
-                editorTools.forEach { tab ->
+                items(editorTools) { tab ->
                     val tabIcon = when (tab) {
                         "Edit", "Crop", "Rotate", "Mirror", "Reverse", "Freeze Frame" -> Icons.Default.ContentCut
                         "Audio", "Voiceover", "Noise Reduce", "Extract Audio", "Volume", "Fade" -> Icons.Default.MusicNote
