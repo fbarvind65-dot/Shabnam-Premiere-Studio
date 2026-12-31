@@ -711,10 +711,7 @@ private fun EditorHome() {
 
     Surface(Modifier.fillMaxSize(), color = Color(0xFF101116)) {
         Box(Modifier.fillMaxSize()) {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(start = if (videoUris.isNotEmpty()) 78.dp else 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
-        ) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 88.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("SHABNAM", color = Color(0xFF9B91FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -1331,15 +1328,15 @@ private fun EditorHome() {
         }
         }
         if (videoUris.isNotEmpty()) {
-            Column(
-                Modifier.align(Alignment.CenterStart)
-                    .fillMaxHeight()
-                    .width(68.dp)
+            Row(
+                Modifier.align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(76.dp)
                     .background(Color(0xFF202226))
                     .navigationBarsPadding()
-                    .padding(top = 10.dp, bottom = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 3.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(1.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 listOf("Edit", "Audio", "Text", "Overlay", "Effects", "Captions").forEach { tab ->
                     val tabIcon = when (tab) {
@@ -1352,17 +1349,18 @@ private fun EditorHome() {
                     }
                     val selected = selectedToolTab == tab
                     Column(
-                        Modifier.fillMaxWidth()
-                            .background(if (selected) Color(0xFF164C4A) else Color.Transparent, RoundedCornerShape(9.dp))
-                            .clickable { selectedToolTab = tab; showAdvancedControls = true }
-                            .padding(vertical = 9.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        Modifier.weight(1f).fillMaxHeight()
+                            .background(if (selected) Color(0xFF164C4A) else Color.Transparent, RoundedCornerShape(8.dp))
+                            .clickable { selectedToolTab = tab; showAdvancedControls = true },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
                         Icon(tabIcon, contentDescription = tab,
                             tint = if (selected) Color(0xFF55D6C2) else Color(0xFFB7BBC2),
-                            modifier = Modifier.size(22.dp))
+                            modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.height(4.dp))
                         Text(tab, color = if (selected) Color(0xFF55D6C2) else Color(0xFFB7BBC2),
-                            fontSize = 9.sp, maxLines = 1)
+                            fontSize = 10.sp, maxLines = 1)
                     }
                 }
             }
