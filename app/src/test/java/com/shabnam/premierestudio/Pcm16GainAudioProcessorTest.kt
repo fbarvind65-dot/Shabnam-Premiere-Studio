@@ -75,4 +75,18 @@ class TimelineVideoClipTest {
         org.junit.Assert.assertNull(splitTimelineVideoClip(clip.copy(endMs = clip.startMs), 2_000L))
         org.junit.Assert.assertNull(splitTimelineVideoClip(clip.copy(startMs = -1L), 2_000L))
     }
+
+    @Test
+    fun findsNextClipInTimelineOrder() {
+        val second = clip.copy(id = "second", startMs = 9_000L, endMs = 12_000L)
+        val third = clip.copy(id = "third", startMs = 0L, endMs = 3_000L)
+        assertEquals(second, nextTimelineVideoClip(listOf(clip, second, third), "original"))
+        assertEquals(third, nextTimelineVideoClip(listOf(clip, second, third), "second"))
+    }
+
+    @Test
+    fun returnsNoNextClipAtEndOrForUnknownId() {
+        assertEquals(null, nextTimelineVideoClip(listOf(clip), "original"))
+        assertEquals(null, nextTimelineVideoClip(listOf(clip), "missing"))
+    }
 }
