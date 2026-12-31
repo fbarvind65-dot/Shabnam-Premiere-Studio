@@ -941,6 +941,23 @@ private fun EditorHome() {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("TIMELINE", color = Color(0xFFB8B9C5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
+                lastDeletedVideo?.let { deleted ->
+                    Text("UNDO", color = Color(0xFFFFD166), fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable {
+                            val restoreIndex = deleted.first.coerceIn(0, videoSegments.size)
+                            videoSegments.add(restoreIndex, deleted.second)
+                            if (deleted.second.id !in cutClipIds) cutClipIds.add(deleted.second.id)
+                            selectedSegmentId = deleted.second.id
+                            selectedVideo = deleted.second.uri
+                            trimStart = deleted.second.startMs
+                            trimEnd = deleted.second.endMs
+                            positionMs = deleted.second.startMs
+                            lastDeletedVideo = null
+                            player?.pause()
+                            player?.seekTo(deleted.second.startMs)
+                            Toast.makeText(context, "Clip restore ho gaya", Toast.LENGTH_SHORT).show()
+                        }.padding(end = 8.dp))
+                }
                 Text("Pinch to zoom • ${(timelineZoom * 100).toInt()}%", color = Color(0xFF55C8C0), fontSize = 10.sp)
             }
             Column(Modifier.fillMaxWidth().pointerInput(Unit) {
@@ -1089,7 +1106,8 @@ private fun EditorHome() {
                         TextButton(onClick = {
                             val removeIndex = videoSegments.indexOfFirst { it.id == clipId }
                             if (removeIndex >= 0) {
-                                videoSegments.removeAt(removeIndex)
+                                val removedClip = videoSegments.removeAt(removeIndex)
+                                lastDeletedVideo = removeIndex to removedClip
                                 cutClipIds.remove(clipId)
                                 val next = videoSegments.getOrNull(removeIndex)
                                     ?: videoSegments.getOrNull(removeIndex - 1)
