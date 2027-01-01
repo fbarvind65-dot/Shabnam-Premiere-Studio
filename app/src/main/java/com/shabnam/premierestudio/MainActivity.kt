@@ -208,7 +208,7 @@ private fun EditorHome() {
     val audioUris = remember { mutableStateListOf<Uri>() }
     val audioTrackVolumes = remember { mutableStateMapOf<String, Float>() }
     var selectedAudio by remember { mutableStateOf<Uri?>(null) }
-    var audioWaveform by remember { mutableStateOf<List<Float>>(emptyList()) }
+    var audioWaveforms by remember { mutableStateOf<Map<String, List<Float>>>(emptyMap()) }
     val imageUris = remember { mutableStateListOf<Uri>() }
     var selectedImage by remember { mutableStateOf<Uri?>(null) }
     var stickerSizeDp by remember { mutableFloatStateOf(88f) }
@@ -316,12 +316,13 @@ private fun EditorHome() {
         }
     }
 
-    LaunchedEffect(selectedAudio) {
-        val uri = selectedAudio
-        audioWaveform = emptyList()
-        if (uri != null) {
-            audioWaveform = withContext(Dispatchers.IO) { decodeAudioWaveform(context, uri) }
+    LaunchedEffect(audioUris.toList()) {
+        val tracks = audioUris.toList()
+        audioWaveforms = emptyMap()
+        val decoded = withContext(Dispatchers.IO) {
+            tracks.associate { uri -> uri.toString() to decodeAudioWaveform(context, uri, bucketCount = 240) }
         }
+        audioWaveforms = decoded
     }
 
     val saveProjectLauncher = rememberLauncherForActivityResult(
@@ -1064,17 +1065,25 @@ private fun EditorHome() {
                                 .clickable { selectedAudio = uri }.padding(horizontal = 5.dp, vertical = 3.dp),
                                 verticalArrangement = Arrangement.Center) {
                                 Text("♫ VOICE ${index + 1}", color = Color.White, fontSize = 8.sp, maxLines = 1)
-                                if (selectedAudio == uri && audioWaveform.isNotEmpty()) {
-                                    Row(Modifier.fillMaxWidth().height(20.dp), horizontalArrangement = Arrangement.spacedBy(1.dp),
+                                val waveform = audioWaveforms[uri.toString()].orEmpty()
+                                if (waveform.isNotEmpty()) {
+                                    Row(Modifier.fillMaxWidth().height(24.dp), horizontalArrangement = Arrangement.spacedBy(0.5.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
-                                        audioWaveform.forEach { level ->
-                                            Box(Modifier.weight(1f).fillMaxHeight(level.coerceIn(0.08f, 1f))
-                                                .background(Color(0xFF55D6C2), RoundedCornerShape(1.dp)))
+                                        waveform.forEach { level ->
+                                            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                                Box(
+                                                    Modifier.fillMaxWidth()
+                                                        .fillMaxHeight((level * 0.94f).coerceIn(0.035f, 0.96f))
+                                                        .background(
+                                                            if (selectedAudio == uri) Color(0xFF70E6D2) else Color(0xFF4FA99D),
+                                                            RoundedCornerShape(1.dp)
+                                                        )
+                                                )
+                                            }
                                         }
                                     }
                                 } else {
-                                    Text(if (selectedAudio == uri) "Decoding waveform…" else "Tap to view waveform",
-                                        color = Color(0xFFB9D8D4), fontSize = 7.sp, maxLines = 1)
+                                    Text("Building waveform…", color = Color(0xFFB9D8D4), fontSize = 7.sp, maxLines = 1)
                                 }
                             }
                         }
