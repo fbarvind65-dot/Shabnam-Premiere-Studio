@@ -304,7 +304,7 @@ private fun EditorHome() {
                         val index = videoSegments.indexOfFirst { it.id == replaceId }
                         if (index >= 0) {
                             val oldClip = videoSegments[index]
-                            val replacementClip = oldClip.copy(uri = uri)
+                            val replacementClip = TimelineVideoClip(id = oldClip.id, uri = uri, startMs = 0L, endMs = 0L)
                             videoSegments[index] = replacementClip
                             if (uri !in videoUris) videoUris.add(uri)
                             selectedVideo = uri
@@ -367,6 +367,11 @@ private fun EditorHome() {
                         }
                     })
                     put("selectedSegmentId", selectedSegmentId ?: JSONObject.NULL)
+                    put("lockedClipIds", JSONArray().apply { lockedClipIds.forEach { put(it) } })
+                    put("clipKeyframes", JSONObject().apply {
+                        clipKeyframes.forEach { (id, frames) -> put(id, JSONArray().apply { frames.forEach { put(it) } }) }
+                    })
+                    put("clipCurves", JSONObject().apply { clipCurves.forEach { (id, curve) -> put(id, curve) } })
                     put("audios", JSONArray().apply { audioUris.forEach { put(it.toString()) } })
                     put("audioTrackVolumes", JSONObject().apply { audioUris.forEach { uri -> put(uri.toString(), audioTrackVolumes[uri.toString()] ?: 1.0f) } })
                     put("images", JSONArray().apply { imageUris.forEach { put(it.toString()) } })
@@ -443,6 +448,28 @@ private fun EditorHome() {
                 selectedSegmentId = project.optString("selectedSegmentId")
                     .takeIf { candidate -> candidate.isNotBlank() && candidate != "null" && videoSegments.any { it.id == candidate } }
                     ?: videoSegments.firstOrNull()?.id
+                lockedClipIds.clear()
+                val savedLocks = project.optJSONArray("lockedClipIds") ?: JSONArray()
+                for (i in 0 until savedLocks.length()) savedLocks.optString(i).takeIf { id -> videoSegments.any { it.id == id } }?.let { lockedClipIds.add(it) }
+                clipKeyframes.clear()
+                val savedKeyframes = project.optJSONObject("clipKeyframes")
+                if (savedKeyframes != null) {
+                    val keys = savedKeyframes.keys()
+                    while (keys.hasNext()) {
+                        val id = keys.next()
+                        val frames = savedKeyframes.optJSONArray(id) ?: continue
+                        if (videoSegments.any { it.id == id }) clipKeyframes[id] = (0 until frames.length()).map { frames.optLong(it) }
+                    }
+                }
+                clipCurves.clear()
+                val savedCurves = project.optJSONObject("clipCurves")
+                if (savedCurves != null) {
+                    val keys = savedCurves.keys()
+                    while (keys.hasNext()) {
+                        val id = keys.next()
+                        if (videoSegments.any { it.id == id }) clipCurves[id] = savedCurves.optString(id, "Linear")
+                    }
+                }
                 audioUris.clear(); audioUris.addAll(readUris("audios"))
                 audioTrackVolumes.clear()
                 val savedTrackVolumes = project.optJSONObject("audioTrackVolumes")
