@@ -1127,11 +1127,7 @@ private fun EditorHome() {
                                         if (slipCutMode) {
                                             val fraction = (tap.x / size.width.toFloat()).coerceIn(0.001f, 0.999f)
                                             val tapAt = clip.startMs + ((clip.endMs - clip.startMs) * fraction).toLong()
-                                            if (clip.endMs - clip.startMs > 600_000L) {
-                                                slipCutStartMs = null
-                                                slipCutStartClipId = null
-                                                Toast.makeText(context, "Slip Cut ke liye clip 10 minute ya usse chhoti honi chahiye", Toast.LENGTH_SHORT).show()
-                                            } else if (slipCutStartMs == null || slipCutStartClipId != clip.id) {
+                                            if (slipCutStartMs == null || slipCutStartClipId != clip.id) {
                                                 slipCutStartMs = tapAt
                                                 slipCutStartClipId = clip.id
                                                 Toast.makeText(context, "Start point set. Ab isi clip par end point tap karo.", Toast.LENGTH_SHORT).show()
@@ -1140,6 +1136,10 @@ private fun EditorHome() {
                                                 val rangeEnd = maxOf(slipCutStartMs!!, tapAt)
                                                 if (rangeEnd - rangeStart < 1_000L) {
                                                     Toast.makeText(context, "Cut range kam se kam 1 second ka hona chahiye", Toast.LENGTH_SHORT).show()
+                                                } else if (rangeEnd - rangeStart > 600_000L) {
+                                                    slipCutStartMs = null
+                                                    slipCutStartClipId = null
+                                                    Toast.makeText(context, "Slip Cut range maximum 10 minute ka ho sakta hai. Dobara start point chuno.", Toast.LENGTH_LONG).show()
                                                 } else {
                                                     val pieces = mutableListOf<TimelineVideoClip>()
                                                     if (rangeStart > clip.startMs) pieces.add(clip.copy(endMs = rangeStart))
