@@ -241,6 +241,8 @@ private fun EditorHome() {
     var aiVideoStatus by remember { mutableStateOf("Select a video to run offline AI frame enhancement") }
     var showAdvancedControls by remember { mutableStateOf(false) }
     var selectedToolTab by remember { mutableStateOf("Edit") }
+    var filterPreset by remember { mutableStateOf("Original") }
+    var showKitsDialog by remember { mutableStateOf(false) }
     val editorScope = rememberCoroutineScope()
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
     var previewResizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
@@ -392,6 +394,7 @@ private fun EditorHome() {
                     put("exportHeight", exportHeight)
                     put("qualityEnhanceEnabled", qualityEnhanceEnabled)
                     put("qualityEnhanceStrength", qualityEnhanceStrength.toDouble())
+                    put("filterPreset", filterPreset)
                     put("playbackSpeed", playbackSpeed.toDouble())
                     put("previewResizeMode", previewResizeMode)
                     put("previewVolume", previewVolume.toDouble())
@@ -497,6 +500,7 @@ private fun EditorHome() {
                 exportHeight = project.optInt("exportHeight", 1080).takeIf { it in listOf(480, 720, 1080) } ?: 1080
                 qualityEnhanceEnabled = project.optBoolean("qualityEnhanceEnabled", false)
                 qualityEnhanceStrength = project.optDouble("qualityEnhanceStrength", 0.5).toFloat().coerceIn(0f, 1f)
+                filterPreset = project.optString("filterPreset", "Original").takeIf { it in listOf("Original", "Vivid", "Warm", "Mono") } ?: "Original"
                 playbackSpeed = project.optDouble("playbackSpeed", 1.0).toFloat().coerceIn(0.5f, 2f)
                 previewResizeMode = project.optInt("previewResizeMode", AspectRatioFrameLayout.RESIZE_MODE_FIT)
                     .takeIf { it in listOf(AspectRatioFrameLayout.RESIZE_MODE_FIT, AspectRatioFrameLayout.RESIZE_MODE_ZOOM, AspectRatioFrameLayout.RESIZE_MODE_FILL) }
@@ -781,6 +785,14 @@ private fun EditorHome() {
                 .adjustSaturation(qualityEnhanceStrength * 25f)
                 .adjustLightness(qualityEnhanceStrength * 5f)
                 .build())
+        }
+        when (filterPreset) {
+            "Vivid" -> {
+                exportVideoEffects.add(Contrast(0.18f))
+                exportVideoEffects.add(HslAdjustment.Builder().adjustSaturation(35f).build())
+            }
+            "Warm" -> exportVideoEffects.add(HslAdjustment.Builder().adjustHue(8f).adjustSaturation(12f).adjustLightness(4f).build())
+            "Mono" -> exportVideoEffects.add(HslAdjustment.Builder().adjustSaturation(-100f).build())
         }
         if (bitmapOverlays.isNotEmpty()) exportVideoEffects.add(OverlayEffect(bitmapOverlays))
         exportVideoEffects.add(Presentation.createForHeight(targetHeight))
@@ -1166,6 +1178,7 @@ private fun EditorHome() {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text((if (clip.id in lockedClipIds) "🔒 " else "") + "CLIP ${index + 1}", color = if (selected) Color(0xFF17191C) else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                     Text("${clip.startMs / 1000}s–${clip.endMs / 1000}s", color = if (selected) Color(0xFF353535) else Color(0xFFD4E8E6), fontSize = 9.sp)
+                                    if (clipKeyframes[clip.id].orEmpty().isNotEmpty()) Text("◇ ${clipKeyframes[clip.id]!!.size}", color = if (selected) Color.DarkGray else Color(0xFF9ED8D1), fontSize = 8.sp)
                                 }
                             }
                         }
@@ -1217,6 +1230,25 @@ private fun EditorHome() {
             Spacer(Modifier.height(8.dp))
 
         }
+        }
+        if (showKitsDialog) {
+            AlertDialog(
+                onDismissRequest = { showKitsDialog = false },
+                title = { Text("Video Kits / Presets") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Original", "Vivid", "Warm", "Mono").forEach { preset ->
+                            OutlinedButton(
+                                onClick = { filterPreset = preset; showKitsDialog = false },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (filterPreset == preset) "✓  $preset" else preset)
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showKitsDialog = false }) { Text("Close") } }
+            )
         }
         if (showTrimDialog) {
             val clip = videoSegments.firstOrNull { it.id == selectedSegmentId }
@@ -1374,7 +1406,7 @@ private fun EditorHome() {
                 }
                 DockAction("Kits", "AI", selectedToolTab == "Kits") {
                     selectedToolTab = "Kits"
-                    Toast.makeText(context, "Kits presets abhi implement karne baaki hain", Toast.LENGTH_LONG).show()
+                    showKitsDialog = true
                 }
             }
         }
