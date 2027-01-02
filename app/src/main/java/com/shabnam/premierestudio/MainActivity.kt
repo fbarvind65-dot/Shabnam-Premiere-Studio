@@ -222,6 +222,11 @@ private fun EditorHome() {
     var slipCutStartMs by remember { mutableStateOf<Long?>(null) }
     var slipCutStartClipId by remember { mutableStateOf<String?>(null) }
     val cutClipIds = remember { mutableStateListOf<String>() }
+    val lockedClipIds = remember { mutableStateListOf<String>() }
+    val clipKeyframes = remember { mutableStateMapOf<String, List<Long>>() }
+    val clipCurves = remember { mutableStateMapOf<String, String>() }
+    var replaceTargetClipId by remember { mutableStateOf<String?>(null) }
+    var showTrimDialog by remember { mutableStateOf(false) }
     var pendingRemoveClipId by remember { mutableStateOf<String?>(null) }
     var trimStart by remember { mutableLongStateOf(0L) }
     var trimEnd by remember { mutableLongStateOf(0L) }
@@ -293,15 +298,33 @@ private fun EditorHome() {
                 )
             } catch (_: SecurityException) { }
             when (context.contentResolver.getType(uri)?.substringBefore('/') ?: "") {
-                "video" -> if (uri !in videoUris) {
-                    videoUris.add(uri)
-                    val clip = TimelineVideoClip(uri = uri, startMs = 0L, endMs = 0L)
-                    videoSegments.add(clip)
-                    if (selectedVideo == null) {
-                        selectedVideo = uri
-                        selectedSegmentId = clip.id
+                "video" -> {
+                    val replaceId = replaceTargetClipId
+                    if (replaceId != null) {
+                        val index = videoSegments.indexOfFirst { it.id == replaceId }
+                        if (index >= 0) {
+                            val oldClip = videoSegments[index]
+                            val replacementClip = oldClip.copy(uri = uri)
+                            videoSegments[index] = replacementClip
+                            if (uri !in videoUris) videoUris.add(uri)
+                            selectedVideo = uri
+                            selectedSegmentId = replacementClip.id
+                            trimStart = replacementClip.startMs
+                            trimEnd = replacementClip.endMs
+                            loadSegmentDuration(replacementClip)
+                            Toast.makeText(context, "Selected clip replace ho gaya", Toast.LENGTH_SHORT).show()
+                        }
+                        replaceTargetClipId = null
+                    } else if (uri !in videoUris) {
+                        videoUris.add(uri)
+                        val clip = TimelineVideoClip(uri = uri, startMs = 0L, endMs = 0L)
+                        videoSegments.add(clip)
+                        if (selectedVideo == null) {
+                            selectedVideo = uri
+                            selectedSegmentId = clip.id
+                        }
+                        loadSegmentDuration(clip)
                     }
-                    loadSegmentDuration(clip)
                 }
                 "audio" -> if (uri !in audioUris) {
                     audioUris.add(uri)
@@ -936,53 +959,80 @@ private fun EditorHome() {
                 OutlinedButton(onClick = { player?.let { if (it.isPlaying) it.pause() else it.play() } }, enabled = player != null, modifier = Modifier.weight(1f)) { Icon(Icons.Default.PlayArrow, null) }
             }
             Spacer(Modifier.height(6.dp))
-            if (selectedSegmentId != null) {
+            val selectedClip = videoSegments.firstOrNull { it.id == selectedSegmentId }
+            if (selectedClip != null) {
                 Row(
                     Modifier.fillMaxWidth().background(Color(0xFFFFC800), RoundedCornerShape(12.dp))
                         .horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 9.dp),
                     horizontalArrangement = Arrangement.spacedBy(15.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(Modifier.width(66.dp).clickable { picker.launch(arrayOf("video/*")) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.width(66.dp).clickable {
+                        replaceTargetClipId = selectedClip.id
+                        picker.launch(arrayOf("video/*"))
+                    }, horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("⇄", color = Color(0xFF17191C), fontSize = 23.sp, fontWeight = FontWeight.Bold)
                         Text("Replace", color = Color(0xFF17191C), fontSize = 10.sp)
                     }
-                    Column(Modifier.width(66.dp).clickable { Toast.makeText(context, "Keyframe controls next setup mein add honge", Toast.LENGTH_SHORT).show() }, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("◇", color = Color(0xFF17191C), fontSize = 23.sp); Text("Keyframe", color = Color(0xFF17191C), fontSize = 10.sp)
-                    }
-                    Column(Modifier.width(66.dp).clickable { Toast.makeText(context, "Curve controls next setup mein add honge", Toast.LENGTH_SHORT).show() }, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("／", color = Color(0xFF17191C), fontSize = 23.sp); Text("Curve", color = Color(0xFF17191C), fontSize = 10.sp)
-                    }
-                    Column(Modifier.width(66.dp).clickable { Toast.makeText(context, "Lock controls next setup mein add honge", Toast.LENGTH_SHORT).show() }, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("▣", color = Color(0xFF17191C), fontSize = 23.sp); Text("Lock", color = Color(0xFF17191C), fontSize = 10.sp)
-                    }
                     Column(Modifier.width(66.dp).clickable {
-                        val index = videoSegments.indexOfFirst { it.id == selectedSegmentId }
-                        if (index >= 0) {
-                            val copy = videoSegments[index].copy(id = UUID.randomUUID().toString())
-                            videoSegments.add(index + 1, copy)
-                            selectedSegmentId = copy.id
-                            selectedVideo = copy.uri
-                            trimStart = copy.startMs
-                            trimEnd = copy.endMs
-                            Toast.makeText(context, "Clip duplicate ho gaya", Toast.LENGTH_SHORT).show()
+                        if (selectedClip.id in lockedClipIds) {
+                            Toast.makeText(context, "Pehle clip unlock karo", Toast.LENGTH_SHORT).show()
+                        } else {
+                            val frames = clipKeyframes[selectedClip.id].orEmpty()
+                            clipKeyframes[selectedClip.id] = (frames + positionMs.coerceIn(selectedClip.startMs, selectedClip.endMs)).distinct().sorted()
+                            Toast.makeText(context, "Keyframe ${positionMs / 1000}s par add hua", Toast.LENGTH_SHORT).show()
                         }
                     }, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("▢+", color = Color(0xFF17191C), fontSize = 23.sp); Text("Duplicate", color = Color(0xFF17191C), fontSize = 10.sp)
+                        Text("◇", color = Color(0xFF17191C), fontSize = 23.sp)
+                        Text("Keyframe", color = Color(0xFF17191C), fontSize = 10.sp)
                     }
                     Column(Modifier.width(66.dp).clickable {
-                        val index = videoSegments.indexOfFirst { it.id == selectedSegmentId }
-                        if (index >= 0) {
-                            lastDeletedVideo = index to videoSegments.removeAt(index)
-                            val next = videoSegments.getOrNull(index) ?: videoSegments.getOrNull(index - 1)
-                            selectedSegmentId = next?.id
-                            selectedVideo = next?.uri
-                            if (next != null) { trimStart = next.startMs; trimEnd = next.endMs; positionMs = next.startMs }
-                            else { trimStart = 0L; trimEnd = 0L; durationMs = 0L; positionMs = 0L }
-                            Toast.makeText(context, "Clip delete ho gaya — Undo available", Toast.LENGTH_SHORT).show()
-                        }
+                        val next = if (clipCurves[selectedClip.id] == "Ease") "Linear" else "Ease"
+                        clipCurves[selectedClip.id] = next
+                        Toast.makeText(context, "Motion curve: $next", Toast.LENGTH_SHORT).show()
                     }, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("▤", color = Color(0xFF17191C), fontSize = 23.sp); Text("Delete", color = Color(0xFF17191C), fontSize = 10.sp)
+                        Text("／", color = Color(0xFF17191C), fontSize = 23.sp)
+                        Text(clipCurves[selectedClip.id] ?: "Curve", color = Color(0xFF17191C), fontSize = 10.sp)
+                    }
+                    Column(Modifier.width(66.dp).clickable {
+                        if (selectedClip.id in lockedClipIds) lockedClipIds.remove(selectedClip.id) else lockedClipIds.add(selectedClip.id)
+                    }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(if (selectedClip.id in lockedClipIds) "🔒" else "▣", color = Color(0xFF17191C), fontSize = 23.sp)
+                        Text(if (selectedClip.id in lockedClipIds) "Unlock" else "Lock", color = Color(0xFF17191C), fontSize = 10.sp)
+                    }
+                    Column(Modifier.width(66.dp).clickable {
+                        if (selectedClip.id !in lockedClipIds) {
+                            val index = videoSegments.indexOfFirst { it.id == selectedClip.id }
+                            if (index >= 0) {
+                                val copy = selectedClip.copy(id = UUID.randomUUID().toString())
+                                videoSegments.add(index + 1, copy)
+                                selectedSegmentId = copy.id
+                                selectedVideo = copy.uri
+                                trimStart = copy.startMs
+                                trimEnd = copy.endMs
+                                Toast.makeText(context, "Clip duplicate ho gaya", Toast.LENGTH_SHORT).show()
+                            }
+                        } else Toast.makeText(context, "Locked clip duplicate nahi ho sakta", Toast.LENGTH_SHORT).show()
+                    }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("▢+", color = Color(0xFF17191C), fontSize = 23.sp)
+                        Text("Duplicate", color = Color(0xFF17191C), fontSize = 10.sp)
+                    }
+                    Column(Modifier.width(66.dp).clickable {
+                        if (selectedClip.id !in lockedClipIds) {
+                            val index = videoSegments.indexOfFirst { it.id == selectedClip.id }
+                            if (index >= 0) {
+                                lastDeletedVideo = index to videoSegments.removeAt(index)
+                                val next = videoSegments.getOrNull(index) ?: videoSegments.getOrNull(index - 1)
+                                selectedSegmentId = next?.id
+                                selectedVideo = next?.uri
+                                if (next != null) { trimStart = next.startMs; trimEnd = next.endMs; positionMs = next.startMs }
+                                else { trimStart = 0L; trimEnd = 0L; durationMs = 0L; positionMs = 0L }
+                                Toast.makeText(context, "Clip delete ho gaya — Undo available", Toast.LENGTH_SHORT).show()
+                            }
+                        } else Toast.makeText(context, "Locked clip delete nahi ho sakta", Toast.LENGTH_SHORT).show()
+                    }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("▤", color = Color(0xFF17191C), fontSize = 23.sp)
+                        Text("Delete", color = Color(0xFF17191C), fontSize = 10.sp)
                     }
                 }
             }
@@ -1187,57 +1237,66 @@ private fun EditorHome() {
             }
         }
         if (videoUris.isNotEmpty()) {
-            val editorTools = listOf(
-                "Edit", "Slip Cut", "Audio", "Text", "Overlay", "Effects", "Filters",
-                "Chroma Key", "Enhance", "Stabilize", "Speed", "Reverse",
-                "Crop", "Rotate", "Mirror", "Mask", "Blur", "Transitions",
-                "Keyframes", "Voiceover", "Noise Reduce", "Color", "Captions",
-                "Stickers", "Background", "Mosaic", "Freeze Frame", "Extract Audio",
-                "Volume", "Fade", "Aspect Ratio", "AI Tools", "Export"
-            )
-            LazyRow(
-                modifier = Modifier.align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(76.dp)
-                    .background(Color(0xFF202226))
-                    .navigationBarsPadding(),
-                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            Row(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(78.dp)
+                    .background(Color(0xFF202226)).navigationBarsPadding()
+                    .horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                items(editorTools) { tab ->
-                    val tabIcon = when (tab) {
-                        "Edit", "Slip Cut", "Crop", "Rotate", "Mirror", "Reverse", "Freeze Frame" -> Icons.Default.ContentCut
-                        "Audio", "Voiceover", "Noise Reduce", "Extract Audio", "Volume", "Fade" -> Icons.Default.MusicNote
-                        "Text", "Captions" -> Icons.Default.TextFields
-                        "Overlay", "Stickers", "Background", "Mosaic", "Mask" -> Icons.Default.Image
-                        "Effects", "Filters", "Chroma Key", "Enhance", "Stabilize", "Blur", "Transitions", "Keyframes", "Color", "AI Tools" -> Icons.Default.AutoAwesome
-                        else -> Icons.Default.Subtitles
+                @Composable fun DockAction(label: String, glyph: String, active: Boolean = false, onClick: () -> Unit) {
+                    Column(Modifier.width(68.dp).fillMaxHeight()
+                        .background(if (active) Color(0xFF164C4A) else Color.Transparent, RoundedCornerShape(9.dp))
+                        .clickable(onClick = onClick).padding(vertical = 5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Text(glyph, color = if (active) Color(0xFF55D6C2) else Color(0xFFE0E2E5), fontSize = 23.sp)
+                        Text(label, color = if (active) Color(0xFF55D6C2) else Color(0xFFB7BBC2), fontSize = 10.sp)
                     }
-                    val selected = selectedToolTab == tab
-                    Column(
-                        Modifier.width(72.dp).fillMaxHeight()
-                            .background(if (selected) Color(0xFF164C4A) else Color.Transparent, RoundedCornerShape(8.dp))
-                            .clickable {
-                                selectedToolTab = tab
-                                slipCutMode = tab == "Slip Cut"
-                                if (tab == "Slip Cut") {
-                                    slipCutStartMs = null
-                                    slipCutStartClipId = null
-                                }
-                                showAdvancedControls = false
-                            }
-                            .padding(horizontal = 3.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(tabIcon, contentDescription = tab,
-                            tint = if (selected) Color(0xFF55D6C2) else Color(0xFFB7BBC2),
-                            modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.height(4.dp))
-                        Text(tab, color = if (selected) Color(0xFF55D6C2) else Color(0xFFB7BBC2),
-                            fontSize = 9.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+                DockAction("Trim", "↔", selectedToolTab == "Trim") { selectedToolTab = "Trim"; showTrimDialog = true }
+                DockAction("Split", "✂", selectedToolTab == "Split") {
+                    val clip = videoSegments.firstOrNull { it.id == selectedSegmentId }
+                    if (clip == null) Toast.makeText(context, "Pehle clip select karo", Toast.LENGTH_SHORT).show()
+                    else if (clip.id in lockedClipIds) Toast.makeText(context, "Clip locked hai", Toast.LENGTH_SHORT).show()
+                    else if (positionMs - clip.startMs < 1000L || clip.endMs - positionMs < 1000L) {
+                        Toast.makeText(context, "Split ke liye dono taraf 1 second chahiye", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val pieces = splitTimelineVideoClip(clip, positionMs)
+                        if (pieces != null) {
+                            val index = videoSegments.indexOfFirst { it.id == clip.id }
+                            videoSegments[index] = pieces.first
+                            videoSegments.add(index + 1, pieces.second)
+                            selectedSegmentId = pieces.second.id
+                            selectedVideo = pieces.second.uri
+                            trimStart = pieces.second.startMs
+                            trimEnd = pieces.second.endMs
+                            Toast.makeText(context, "Playhead par clip split ho gaya", Toast.LENGTH_SHORT).show()
+                        }
                     }
+                }
+                DockAction("Delete", "▤", selectedToolTab == "Delete") {
+                    val clip = videoSegments.firstOrNull { it.id == selectedSegmentId }
+                    if (clip == null) Toast.makeText(context, "Pehle clip select karo", Toast.LENGTH_SHORT).show()
+                    else if (clip.id in lockedClipIds) Toast.makeText(context, "Clip locked hai", Toast.LENGTH_SHORT).show()
+                    else {
+                        val index = videoSegments.indexOfFirst { it.id == clip.id }
+                        if (index >= 0) {
+                            lastDeletedVideo = index to videoSegments.removeAt(index)
+                            val next = videoSegments.getOrNull(index) ?: videoSegments.getOrNull(index - 1)
+                            selectedSegmentId = next?.id
+                            selectedVideo = next?.uri
+                            if (next != null) { trimStart = next.startMs; trimEnd = next.endMs; positionMs = next.startMs }
+                            else { trimStart = 0L; trimEnd = 0L; durationMs = 0L; positionMs = 0L }
+                        }
+                    }
+                }
+                DockAction("Cutout", "◉", selectedToolTab == "Cutout") {
+                    selectedToolTab = "Cutout"
+                    Toast.makeText(context, "AI Cutout engine abhi implement karna baaki hai", Toast.LENGTH_LONG).show()
+                }
+                DockAction("Kits", "AI", selectedToolTab == "Kits") {
+                    selectedToolTab = "Kits"
+                    Toast.makeText(context, "Kits presets abhi implement karne baaki hain", Toast.LENGTH_LONG).show()
                 }
             }
         }
