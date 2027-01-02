@@ -930,14 +930,62 @@ private fun EditorHome() {
             }
             Text("Playhead: ${positionMs / 1000}s / ${durationMs / 1000}s", color = Color.LightGray, fontSize = 10.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                OutlinedButton(onClick = { saveProjectLauncher.launch("Shabnam_Project.json") }, modifier = Modifier.weight(1f)) { Text("Save Project") }
-                OutlinedButton(onClick = { openProjectLauncher.launch(arrayOf("application/json", "text/json")) }, modifier = Modifier.weight(1f)) { Text("Open Project") }
+                OutlinedButton(onClick = { saveProjectLauncher.launch("Shabnam_Project.json") }, modifier = Modifier.weight(1f)) { Text("Save") }
+                OutlinedButton(onClick = { openProjectLauncher.launch(arrayOf("application/json", "text/json")) }, modifier = Modifier.weight(1f)) { Text("Open") }
+                Button(onClick = { picker.launch(arrayOf("video/*", "audio/*", "image/*")) }, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Add, null); Text("Import") }
+                OutlinedButton(onClick = { player?.let { if (it.isPlaying) it.pause() else it.play() } }, enabled = player != null, modifier = Modifier.weight(1f)) { Icon(Icons.Default.PlayArrow, null) }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                Button(onClick = { picker.launch(arrayOf("video/*", "audio/*", "image/*")) }, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Add, null); Text(" Import") }
-                OutlinedButton(onClick = { player?.let { if (it.isPlaying) it.pause() else it.play() } }, enabled = player != null, modifier = Modifier.weight(1f)) { Icon(Icons.Default.PlayArrow, null); Text(" Play / Pause") }
+            Spacer(Modifier.height(6.dp))
+            if (selectedSegmentId != null) {
+                Row(
+                    Modifier.fillMaxWidth().background(Color(0xFFFFC800), RoundedCornerShape(12.dp))
+                        .horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.spacedBy(15.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.width(66.dp).clickable { picker.launch(arrayOf("video/*")) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("⇄", color = Color(0xFF17191C), fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                        Text("Replace", color = Color(0xFF17191C), fontSize = 10.sp)
+                    }
+                    Column(Modifier.width(66.dp).clickable { Toast.makeText(context, "Keyframe controls next setup mein add honge", Toast.LENGTH_SHORT).show() }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("◇", color = Color(0xFF17191C), fontSize = 23.sp); Text("Keyframe", color = Color(0xFF17191C), fontSize = 10.sp)
+                    }
+                    Column(Modifier.width(66.dp).clickable { Toast.makeText(context, "Curve controls next setup mein add honge", Toast.LENGTH_SHORT).show() }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("／", color = Color(0xFF17191C), fontSize = 23.sp); Text("Curve", color = Color(0xFF17191C), fontSize = 10.sp)
+                    }
+                    Column(Modifier.width(66.dp).clickable { Toast.makeText(context, "Lock controls next setup mein add honge", Toast.LENGTH_SHORT).show() }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("▣", color = Color(0xFF17191C), fontSize = 23.sp); Text("Lock", color = Color(0xFF17191C), fontSize = 10.sp)
+                    }
+                    Column(Modifier.width(66.dp).clickable {
+                        val index = videoSegments.indexOfFirst { it.id == selectedSegmentId }
+                        if (index >= 0) {
+                            val copy = videoSegments[index].copy(id = UUID.randomUUID().toString())
+                            videoSegments.add(index + 1, copy)
+                            selectedSegmentId = copy.id
+                            selectedVideo = copy.uri
+                            trimStart = copy.startMs
+                            trimEnd = copy.endMs
+                            Toast.makeText(context, "Clip duplicate ho gaya", Toast.LENGTH_SHORT).show()
+                        }
+                    }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("▢+", color = Color(0xFF17191C), fontSize = 23.sp); Text("Duplicate", color = Color(0xFF17191C), fontSize = 10.sp)
+                    }
+                    Column(Modifier.width(66.dp).clickable {
+                        val index = videoSegments.indexOfFirst { it.id == selectedSegmentId }
+                        if (index >= 0) {
+                            lastDeletedVideo = index to videoSegments.removeAt(index)
+                            val next = videoSegments.getOrNull(index) ?: videoSegments.getOrNull(index - 1)
+                            selectedSegmentId = next?.id
+                            selectedVideo = next?.uri
+                            if (next != null) { trimStart = next.startMs; trimEnd = next.endMs; positionMs = next.startMs }
+                            else { trimStart = 0L; trimEnd = 0L; durationMs = 0L; positionMs = 0L }
+                            Toast.makeText(context, "Clip delete ho gaya — Undo available", Toast.LENGTH_SHORT).show()
+                        }
+                    }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("▤", color = Color(0xFF17191C), fontSize = 23.sp); Text("Delete", color = Color(0xFF17191C), fontSize = 10.sp)
+                    }
+                }
             }
-            Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("TIMELINE", color = Color(0xFFB8B9C5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
@@ -984,7 +1032,7 @@ private fun EditorHome() {
                             val selected = clip.id == selectedSegmentId
                             val clipWidth = (((clip.endMs - clip.startMs).coerceAtLeast(1000L) / 1000f) * 18f * timelineZoom).coerceIn(72f, 1200f)
                             Box(Modifier.width(clipWidth.dp).height(62.dp)
-                                .background(if (selected) Color(0xFF168D88) else Color(0xFF343640), RoundedCornerShape(4.dp))
+                                .background(if (selected) Color(0xFFFFC800) else Color(0xFF343640), RoundedCornerShape(4.dp))
                                 .pointerInput(clip.id, slipCutMode, timelineZoom) {
                                     detectTapGestures { tap ->
                                         if (slipCutMode) {
@@ -1039,8 +1087,8 @@ private fun EditorHome() {
                                     }
                                 }, contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("CLIP ${index + 1}", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                    Text("${clip.startMs / 1000}s–${clip.endMs / 1000}s", color = Color(0xFFD4E8E6), fontSize = 9.sp)
+                                    Text("CLIP ${index + 1}", color = if (selected) Color(0xFF17191C) else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Text("${clip.startMs / 1000}s–${clip.endMs / 1000}s", color = if (selected) Color(0xFF353535) else Color(0xFFD4E8E6), fontSize = 9.sp)
                                 }
                             }
                         }
