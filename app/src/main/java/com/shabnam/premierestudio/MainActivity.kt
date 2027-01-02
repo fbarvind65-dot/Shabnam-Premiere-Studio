@@ -1137,7 +1137,7 @@ private fun EditorHome() {
                                     }
                                 }, contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("CLIP ${index + 1}", color = if (selected) Color(0xFF17191C) else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Text((if (clip.id in lockedClipIds) "🔒 " else "") + "CLIP ${index + 1}", color = if (selected) Color(0xFF17191C) else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                     Text("${clip.startMs / 1000}s–${clip.endMs / 1000}s", color = if (selected) Color(0xFF353535) else Color(0xFFD4E8E6), fontSize = 9.sp)
                                 }
                             }
@@ -1190,6 +1190,57 @@ private fun EditorHome() {
             Spacer(Modifier.height(8.dp))
 
         }
+        }
+        if (showTrimDialog) {
+            val clip = videoSegments.firstOrNull { it.id == selectedSegmentId }
+            if (clip == null) {
+                showTrimDialog = false
+            } else {
+                AlertDialog(
+                    onDismissRequest = {
+                        trimStart = clip.startMs
+                        trimEnd = clip.endMs
+                        showTrimDialog = false
+                    },
+                    title = { Text("Trim clip") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Start: ${trimStart / 1000.0}s")
+                            Slider(
+                                value = trimStart.coerceIn(clip.startMs, (trimEnd - 1000L).coerceAtLeast(clip.startMs)).toFloat(),
+                                onValueChange = { trimStart = it.toLong() },
+                                valueRange = clip.startMs.toFloat()..(clip.endMs - 1000L).coerceAtLeast(clip.startMs + 1L).toFloat()
+                            )
+                            Text("End: ${trimEnd / 1000.0}s")
+                            Slider(
+                                value = trimEnd.coerceIn((trimStart + 1000L).coerceAtMost(clip.endMs), clip.endMs).toFloat(),
+                                onValueChange = { trimEnd = it.toLong() },
+                                valueRange = (clip.startMs + 1000L).coerceAtMost(clip.endMs - 1L).toFloat()..clip.endMs.toFloat()
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            if (trimEnd > trimStart) {
+                                val index = videoSegments.indexOfFirst { it.id == clip.id }
+                                if (index >= 0) videoSegments[index] = clip.copy(startMs = trimStart, endMs = trimEnd)
+                                durationMs = trimEnd
+                                positionMs = trimStart
+                                player?.pause()
+                                player?.seekTo(trimStart)
+                            }
+                            showTrimDialog = false
+                        }) { Text("Apply") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = {
+                            trimStart = clip.startMs
+                            trimEnd = clip.endMs
+                            showTrimDialog = false
+                        }) { Text("Cancel") }
+                    }
+                )
+            }
         }
         pendingRemoveClipId?.let { clipId ->
             val clipToRemove = videoSegments.firstOrNull { it.id == clipId }
